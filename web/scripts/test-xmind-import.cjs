@@ -141,6 +141,22 @@ async function main() {
       modern.file('content.json', JSON.stringify([{ rootTopic: { title: 'Unused' } }, { rootTopic: { title: 'Modern', image: { src: 'xap:resources/test.png', width: 120, height: 80 } } }]))
       const modernTree = await xmind.parseXmindFile(await modern.generateAsync({ type: 'arraybuffer' }), sheets => sheets[1])
       check(modernTree.data.text === 'Modern' && modernTree.data.image.split(',')[1] === png, 'Modern import regression')
+      check(modernTree.data.freeNodeTrees[0].data.text === 'Unused', 'Unselected modern sheet lost')
+      // Merge regression: every legacy sheet must await its images and preserve detached topics.
+      fixture.file('attachments/test.PNG', png, { base64: true })
+      const legacyXml = await fixture.file('content.xml').async('string')
+      fixture.file('content.xml', legacyXml.replace('</xmap-content>', '<sheet><topic><title>Second</title><xhtml:img xhtml:src="xap:attachments/test.PNG"/></topic></sheet></xmap-content>'))
+      const multiLegacy = await xmind.parseXmindFile(await fixture.generateAsync({ type: 'arraybuffer' }))
+      check(multiLegacy.children[0].data.image.split(',')[1] === png, 'First legacy sheet lost detached image')
+      const second = multiLegacy.data.freeNodeTrees[0]
+      check(second.data.text === 'Second' && second.data.image.split(',')[1] === png, 'Second legacy sheet lost image')
+      // XMind export/reimport must preserve all roots and image bytes, including imgMap references.
+      second.data.image = 'stored-image'
+      multiLegacy.data.imgMap = { 'stored-image': 'data:image/png;base64,' + png }
+      const roundtripBlob = await xmind.transformToXmind(multiLegacy, 'Multi')
+      const roundtrip = await xmind.parseXmindFile(await roundtripBlob.arrayBuffer())
+      check(roundtrip.children[0].data.image.split(',')[1] === png, 'XMind roundtrip lost primary image')
+      check(roundtrip.data.freeNodeTrees[0].data.image.split(',')[1] === png, 'XMind roundtrip lost secondary image')
       // Display recovered detached branch in the screenshot when present.
       const branch = rows.find(r => r.node.data.text === 'math function')
       if (branch) {
@@ -149,7 +165,7 @@ async function main() {
         await new Promise(resolve => setTimeout(resolve, 500))
         map.view.fit()
       }
-      return { nodes: rows.length, images: images.length, svgImages, saved, regressionCases: 5 }
+      return { nodes: rows.length, images: images.length, svgImages, saved, regressionCases: 8 }
     }, expected)
     assert.deepEqual(errors, [], 'Browser errors')
     if (process.argv[3]) {

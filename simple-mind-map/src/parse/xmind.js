@@ -29,7 +29,7 @@ const parseXmindFile = (file, handleMultiCanvas) => {
           } else if (xmlFile) {
             let xml = await xmlFile.async('string')
             let json = xmlConvert.xml2json(xml)
-            content = transformOldXmind(json)
+            content = await transformOldXmind(json, zip.files)
           }
           if (content) {
             resolve(content)
@@ -122,11 +122,12 @@ const transformXmind = async (content, files, handleMultiCanvas) => {
 }
 
 //  转换旧版xmind数据，xmind8
-const transformOldXmind = content => {
+const transformOldXmind = async (content, files = {}) => {
   const data = JSON.parse(content)
   const elements = data.elements
   const root = getRoot(elements)
   const newTree = {}
+  const waitLoadImageList = []
   const walk = (node, newNode) => {
     const nodeElements = node.elements
     let nodeTitle = getItemByName(nodeElements, 'title')
@@ -134,6 +135,23 @@ const transformOldXmind = content => {
     // 节点内容
     newNode.data = {
       text: isUndef(nodeTitle) ? '' : nodeTitle
+    }
+    // XMind 8 stores images directly on topics, with xap:attachments/ paths.
+    const imageElement = getItemByName(nodeElements, 'xhtml:img')
+    if (imageElement && imageElement.attributes) {
+      const attrs = imageElement.attributes
+      handleNodeImageFromXmind(
+        {
+          image: {
+            src: attrs['xhtml:src'],
+            width: attrs['svg:width'],
+            height: attrs['svg:height']
+          }
+        },
+        newNode,
+        waitLoadImageList,
+        files
+      )
     }
     // 节点备注
     try {
@@ -204,7 +222,11 @@ const transformOldXmind = content => {
       childrenItem.elements &&
       childrenItem.elements.length > 0
     ) {
-      const children = getElementsByType(childrenItem.elements, 'attached')
+      // Append detached topics as normal branches; keep attached summary indexes.
+      const children = [
+        ...getElementsByType(childrenItem.elements, 'attached'),
+        ...getElementsByType(childrenItem.elements, 'detached')
+      ]
       ;(children || []).forEach((item, index) => {
         const newChild = {}
         newNode.children.push(newChild)
@@ -216,6 +238,7 @@ const transformOldXmind = content => {
     }
   }
   walk(root, newTree)
+  await Promise.all(waitLoadImageList)
   return newTree
 }
 

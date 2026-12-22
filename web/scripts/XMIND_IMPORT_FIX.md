@@ -1,0 +1,44 @@
+## 旧版 XMind 图片导入修复
+
+旧版 `content.xml` 导入现在会读取 `xhtml:img` 引用的压缩包附件，等待图片读取并填写 `image`、`imageSize`。没有尺寸时读取原图尺寸；只有一个尺寸时保持原图比例。缺少被引用的受支持图片附件会导致导入失败，避免静默丢图。
+
+`detached` 自由主题追加为父主题的普通子分支，保留文字、图片和子树，位置由普通树布局重新计算。原有 attached 分支顺序和概要下标保持不变。此次没有增加旧版多画布选择，也没有增加图片类型（仍为 JPG/JPEG/PNG/GIF/WebP）。
+
+Web 的 `vue.config.js` 将 `simple-mind-map` 包及其子路径指向本仓库源码。两个目录都需要安装依赖：
+
+```powershell
+cd D:\jk_file\mind-map\simple-mind-map
+npm install
+cd ..\web
+npm install
+```
+
+启动修改后的本地网页（Node 24 + Webpack 4 需要 legacy provider）：
+
+```powershell
+$env:NODE_OPTIONS = '--openssl-legacy-provider'
+npm run serve
+```
+
+终端会输出本地访问地址。已有本地进程需重启；官方在线版、已安装客户端不会随本地源码改变。生产构建运行 `npm run build`，输出根目录 `index.html` 和 `dist/`，用静态 HTTP 服务加载。
+
+在网页中重新导入原 `.xmind` 并导出 `.smm`。已有丢图 SMM 不会自动恢复。此次另外生成了 `artificial intelligence.fixed.smm`，原文件和已有 SMM 未覆盖。
+
+## 回归验证
+
+测试使用真实 Chromium 渲染、本地原文件，不上传到外部服务。需要 Playwright 自带 Chromium，或指定已安装浏览器：
+
+```powershell
+cd D:\jk_file\mind-map\web
+$env:CHROME_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+npm run test:xmind -- 'D:\jk_file\软件知识\artifical intelligence\artificial intelligence.xmind'
+npm run test:xmind -- 'D:\jk_file\软件知识\artifical intelligence\model build.xmind'
+```
+
+可选第三个参数为新 SMM 输出路径；脚本拒绝覆盖已有文件，并同时生成 `.png` 截图。
+
+验证原 XML 中 attached/detached 节点的文字和层级路径、逐张图片字节、图片尺寸和浏览器解码、SVG 图片数量，以及实际 SMM 导出序列化后重新载入（含 imgMap 去重存储）。另有自由主题独立分组、大写扩展名、缺失单边尺寸、附件缺失报错、新版 JSON 多画布选择的合成用例。
+
+2026-12-22 实测：`artificial intelligence.xmind` 为 252 节点、12 张图；`model build.xmind` 为 415 节点、32 张图，均通过保存再载入。生产 Web 构建通过，仅有包体积警告；构建后的 Web 页面通过实际文件导入检查，显示 12 张图和 math function 分支。
+
+接口变化：直接调用 `transformOldXmind(content, files)` 的使用方应 `await` 返回值；应用内已更新 `parseXmindFile` 调用。

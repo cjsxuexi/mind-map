@@ -1,25 +1,31 @@
 import { label } from './model.mjs'
-const svgNS = 'http://www.w3.org/2000/svg'
-function tag(parent, name, attrs, text) {
-  const elem = document.createElementNS(svgNS, name)
-  for (const [k, v] of Object.entries(attrs)) elem.setAttribute(k, v)
-  if (text) elem.textContent = text
-  parent.append(elem)
-  return elem
-}
-export function drawNetwork({ uid, idx, edges, navigate }) {
-  const modal = document.getElementById('graph')
-  const stack = []
-  const adjacent = id => edges.filter(e => e.to === id || e.from === id)
-  const hub = ids =>
+import { svg as tag } from './svg.ts'
+import type { Edge, NodeIndex } from './layout.ts'
+
+export function drawNetwork({
+  uid,
+  idx,
+  edges,
+  navigate
+}: {
+  uid: string
+  idx: NodeIndex
+  edges: readonly Edge[]
+  navigate: (id: string) => void
+}) {
+  const modal = document.querySelector<HTMLDialogElement>('#graph')!
+  const stack: string[] = []
+  const adjacent = (id: string) =>
+    edges.filter(e => e.to === id || e.from === id)
+  const hub = (ids: string[]) =>
     ids.slice().sort((a, b) => adjacent(b).length - adjacent(a).length)[0]
   if (!adjacent(uid).length) {
-    const children = (idx.get(uid).node.children || []).map(n => n.data.uid)
+    const children = (idx.get(uid)?.node.children || []).map(n => n.data.uid)
     uid =
       hub(children.filter(id => adjacent(id).length)) ||
       hub([...new Set(edges.map(e => e.from))])
   }
-  const show = id => {
+  const show = (id: string) => {
     const row = idx.get(id)
     if (!row) return
     const name = label(row.node)
@@ -27,15 +33,15 @@ export function drawNetwork({ uid, idx, edges, navigate }) {
     title.className = 'dialog-head'
     const info = document.createElement('strong')
     info.textContent = name + '  ·  ' + adjacent(id).length + ' 条关系'
-    const control = (text, fn) => {
+    const control = (text: string, fn: () => void) => {
       const b = document.createElement('button')
       b.textContent = text
       b.onclick = fn
       title.append(b)
     }
-    if (stack.length) control('← 返回', () => show(stack.pop()))
+    if (stack.length) control('← 返回', () => show(stack.pop()!))
     title.append(info)
-    control('在导图定位', () => {
+    control('在画布定位', () => {
       modal.close()
       navigate(id)
     })
@@ -63,7 +69,14 @@ export function drawNetwork({ uid, idx, edges, navigate }) {
       orient: 'auto-start-reverse'
     })
     tag(arrow, 'path', { d: 'M0 0 L7 3.5 L0 7Z', fill: '#317b92' })
-    const text = (p, x, y, value, size = 14, color = '#213e53') =>
+    const text = (
+      p: SVGElement,
+      x: number,
+      y: number,
+      value: string,
+      size = 14,
+      color = '#213e53'
+    ) =>
       tag(
         p,
         'text',
@@ -77,7 +90,7 @@ export function drawNetwork({ uid, idx, edges, navigate }) {
         },
         value
       )
-    const card = (x, y, target, center = false) => {
+    const card = (x: number, y: number, target: string, center = false) => {
       const n = idx.get(target)?.node
       const g = tag(svg, 'g', center ? {} : { role: 'button', tabindex: 0 })
       tag(g, 'rect', {
@@ -101,16 +114,17 @@ export function drawNetwork({ uid, idx, edges, navigate }) {
         center ? '#fff' : '#133b4f'
       )
       if (t.getComputedTextLength() > 194) {
-        t.setAttribute('textLength', 194)
+        t.setAttribute('textLength', '194')
         t.setAttribute('lengthAdjust', 'spacingAndGlyphs')
       }
       if (!center && n) {
-        g.onclick = () => {
+        const follow = () => {
           stack.push(id)
           show(target)
         }
+        g.onclick = follow
         g.onkeydown = e => {
-          if (e.key === 'Enter') g.onclick()
+          if (e.key === 'Enter') follow()
         }
       }
     }
@@ -131,7 +145,7 @@ export function drawNetwork({ uid, idx, edges, navigate }) {
         const y = mid + (i - (lines.length - 1) / 2) * 74
         const a = k ? mid : y,
           b = k ? y : mid
-        const attr = {
+        const attr: Record<string, string | number> = {
           d:
             'M' +
             x1 +
@@ -161,7 +175,7 @@ export function drawNetwork({ uid, idx, edges, navigate }) {
       })
       lines.forEach((edge, i) => {
         const y = mid + (i - (lines.length - 1) / 2) * 74
-        const msg = edge.label || ''
+        const msg = typeof edge.label === 'string' ? edge.label : ''
         if (msg) {
           const t = text(
             svg,
@@ -173,9 +187,9 @@ export function drawNetwork({ uid, idx, edges, navigate }) {
           )
           t.setAttribute('paint-order', 'stroke')
           t.setAttribute('stroke', '#f6fafc')
-          t.setAttribute('stroke-width', 6)
+          t.setAttribute('stroke-width', '6')
           if (t.getComputedTextLength() > 174) {
-            t.setAttribute('textLength', 174)
+            t.setAttribute('textLength', '174')
             t.setAttribute('lengthAdjust', 'spacingAndGlyphs')
           }
         }

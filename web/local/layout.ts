@@ -1,15 +1,68 @@
+export interface MapNode {
+  data: { uid: string; role?: string; text?: string; borderColor?: string }
+  children?: MapNode[]
+}
+export type NodeIndex = ReadonlyMap<
+  string,
+  {
+    uid: string
+    node: MapNode
+    parent: MapNode | null
+    path: string[]
+  }
+>
+export interface Edge {
+  from: string
+  to: string
+  kind?: '-->' | '-.->' | '<-->'
+  label?: string
+}
+export interface Point {
+  uid: string
+  node: MapNode
+  group?: string
+  neighbors: Set<Point>
+  x: number
+  y: number
+  u: number
+  v: number
+  left: number
+  top: number
+  r: number
+}
+export interface Link {
+  a: Point
+  b: Point
+  edge: Edge
+  bend: number
+}
+
 // The tree establishes ownership (colour). Only explicit links determine distances.
-export function topology(idx, edges) {
-  const nodes = new Map(),
-    groups = new Map()
+export function topology(idx: NodeIndex, edges: readonly Edge[]) {
+  const nodes = new Map<string, Point>(),
+    groups = new Map<string, number>()
   for (const { uid, node, parent } of idx.values()) {
     if (node.data.role === 'group') groups.set(uid, groups.size)
     if (node.data.role === 'overview' || groups.has(uid)) continue
-    const group = nodes.get(parent?.data.uid)?.group || parent?.data.uid
-    nodes.set(uid, { uid, node, group, neighbors: new Set() })
+    const group = parent
+      ? nodes.get(parent.data.uid)?.group || parent.data.uid
+      : undefined
+    nodes.set(uid, {
+      uid,
+      node,
+      group,
+      neighbors: new Set(),
+      x: 0,
+      y: 0,
+      u: 0,
+      v: 0,
+      left: 0,
+      top: 0,
+      r: 0
+    })
   }
-  const pairs = new Map(),
-    links = []
+  const pairs = new Map<string, Link[]>(),
+    links: Link[] = []
   for (const edge of edges) {
     const a = nodes.get(edge.from),
       b = nodes.get(edge.to)
@@ -19,9 +72,10 @@ export function topology(idx, edges) {
       b.neighbors.add(a)
     }
     const key = JSON.stringify([a.uid, b.uid].sort())
-    if (!pairs.has(key)) pairs.set(key, [])
-    const link = { a, b, edge }
-    pairs.get(key).push(link)
+    const pair = pairs.get(key) ?? []
+    const link = { a, b, edge, bend: 0 }
+    pair.push(link)
+    pairs.set(key, pair)
     links.push(link)
   }
   for (const pair of pairs.values()) {
@@ -32,7 +86,7 @@ export function topology(idx, edges) {
   return { nodes, groups, links }
 }
 
-function distances(start) {
+function distances(start: Point) {
   const d = new Map([[start, 0]])
   for (const [n, k] of d) {
     for (const m of n.neighbors) if (!d.has(m)) d.set(m, k + 1)
@@ -42,13 +96,13 @@ function distances(start) {
 
 // Minimize stress on graph distances. Stable starting positions keep the same
 // map still across selections and edits. Rotate each component to its long axis.
-function spread(list, seed) {
-  const pairs = []
+function spread(list: Point[], seed: number) {
+  const pairs: [Point, Point, number][] = []
   list.forEach((p, i) => {
     p.x = Math.cos(i * seed) * Math.sqrt(i)
     p.y = Math.sin(i * seed) * Math.sqrt(i)
     const dist = distances(p)
-    for (let j = 0; j < i; j++) pairs.push([p, list[j], dist.get(list[j])])
+    for (let j = 0; j < i; j++) pairs.push([p, list[j], dist.get(list[j])!])
   })
   for (let pass = 0; pass < 120; pass++) {
     const step = 0.28 * (1 - pass / 120)
@@ -63,7 +117,8 @@ function spread(list, seed) {
       b.y -= dy * delta
     }
   }
-  const mean = fn => list.reduce((sum, p) => sum + fn(p), 0) / list.length
+  const mean = (fn: (p: Point) => number) =>
+    list.reduce((sum, p) => sum + fn(p), 0) / list.length
   const cx = mean(p => p.x),
     cy = mean(p => p.y)
   for (const p of list) {
@@ -82,7 +137,7 @@ function spread(list, seed) {
   }
 }
 
-function score(list) {
+function score(list: Point[]) {
   // Prefer layouts with room on both sides of a connection, especially near hubs.
   let cost = 0
   for (const p of list) {
@@ -105,7 +160,7 @@ function score(list) {
   return cost
 }
 
-function place(list, x, y, w, h) {
+function place(list: Point[], x: number, y: number, w: number, h: number) {
   if (list.length > 100) {
     // Bound the quadratic solver on large imports.
     const cols = Math.ceil(Math.sqrt((list.length * w) / h))
@@ -117,11 +172,16 @@ function place(list, x, y, w, h) {
     return
   }
   const horiz = w > h
-  const mapAxis = (axis, offset, size, pad) => {
+  const mapAxis = (
+    axis: 'u' | 'v',
+    offset: number,
+    size: number,
+    pad: number
+  ) => {
     const values = list.map(p => p[axis])
     const min = Math.min(...values),
       max = Math.max(...values)
-    return p =>
+    return (p: Point) =>
       offset +
       size / 2 +
       (max - min < 0.1
@@ -154,16 +214,20 @@ function place(list, x, y, w, h) {
 }
 
 // Pack disconnected networks without inventing an edge to the root.
-export function layout(nodes, width, height) {
+export function layout(
+  nodes: ReadonlyMap<string, Point>,
+  width: number,
+  height: number
+) {
   const todo = new Set(nodes.values()),
-    parts = []
+    parts: Point[][] = []
   while (todo.size) {
-    const part = [...distances(todo.values().next().value).keys()]
+    const part = [...distances(todo.values().next().value!).keys()]
     part.forEach(n => todo.delete(n))
     parts.push(part)
   }
   parts.sort((a, b) => b.length - a.length)
-  function pack(parts, x, y, w, h) {
+  function pack(parts: Point[][], x: number, y: number, w: number, h: number) {
     if (parts.length === 1) return place(parts[0], x, y, w, h)
     const total = parts.reduce((t, l) => t + l.length, 0)
     let cut = 1,

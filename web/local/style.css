@@ -1,22 +1,6 @@
 * {
   box-sizing: border-box;
 }
-#views {
-  display: flex;
-  padding: 3px;
-  background: #e6edf3;
-  border-radius: 9px;
-}
-#views button {
-  min-height: 25px;
-  padding: 3px 12px;
-}
-#views [aria-pressed='true'] {
-  background: white;
-  color: var(--green);
-  font-weight: 600;
-  box-shadow: 0 1px 3px #243f581b;
-}
 #resetGraph {
   color: var(--green);
 }
@@ -103,10 +87,26 @@
   font-weight: 700;
   fill: #082e39;
 }
+.edge-label {
+  pointer-events: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  fill: #42647c;
+  paint-order: stroke;
+  stroke: #f6f9fc;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.edge-label.lit {
+  fill: #00665f;
+  font-weight: 700;
+}
 .wire,
+.edge-label,
 .point {
   transition: opacity 0.15s;
 }
+.edge-label.dim,
 .wire.dim {
   opacity: 0.18;
 }
@@ -157,9 +157,6 @@
   }
 }
 @media (max-width: 1000px) {
-  #views button {
-    padding: 2px 5px;
-  }
   #legend {
     padding: 6px 10px 0;
     gap: 0;
@@ -174,12 +171,11 @@
   }
 }
 @media (max-width: 600px) {
-  #views:not([hidden]) ~ #network,
-  #views:not([hidden]) ~ .divider {
+  #stage.graph-mode .toolbar .divider {
     display: none;
   }
-  .toolbar:has(#views:not([hidden])) #searchbox {
-    width: 100px;
+  #stage.graph-mode .toolbar #searchbox {
+    width: min(38vw, 145px);
   }
 }
 #graph {

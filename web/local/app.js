@@ -1,5 +1,6 @@
 import MindMap from '../../simple-mind-map/index.js'
-import { graph } from './graph.js'
+import { graph } from './graph.ts'
+import { readView, configureView, memberHeading } from './view.ts'
 import { icons } from './icons.js'
 import {
   prepare,
@@ -83,18 +84,7 @@ function ready() {
   }
   return !doc || !dirty() || confirm('有尚未保存的改动。放弃改动并打开其他图？')
 }
-function hasGraph() {
-  return (
-    meta(doc).groups > 0 &&
-    doc.root.data.role === 'overview' &&
-    !doc.root.data.freeNodeTrees?.length
-  )
-}
 function status() {
-  $('views').hidden = !hasGraph()
-  $('asGraph').setAttribute('aria-pressed', String(graphMode))
-  $('asTree').setAttribute('aria-pressed', String(!graphMode))
-  for (const id of ['level', 'focus', 'isolate']) $(id).hidden = graphMode
   $('resetGraph').hidden = !graphMode || selected === doc.root.data.uid
   $('undo').disabled = position <= 0
   $('redo').disabled = position >= history.length - 1
@@ -139,21 +129,26 @@ function remember() {
 }
 function openDoc(item, name, source = null, sample = '', edited = false) {
   $('toast').hidden = true
+  const view = readView(item.doc)
   doc = item.doc
-  graphMode = hasGraph()
-  idx = indexMap(doc)
-  edges = connections(doc)
+  graphMode = view.graph
+  idx = view.idx
+  edges = view.edges
+  configureView(graphMode)
   document.title = (meta(doc).title || label(doc.root)) + ' · 图迹'
   selected = doc.root.data.uid
   focus = null
   returns = []
   collapsed = new Set(
-    [...idx.values()]
-      .filter(
-        r =>
-          r.node.data.expand === false || (idx.size > 300 && r.path.length >= 2)
-      )
-      .map(r => r.uid)
+    graphMode
+      ? []
+      : [...idx.values()]
+          .filter(
+            r =>
+              r.node.data.expand === false ||
+              (idx.size > 300 && r.path.length >= 2)
+          )
+          .map(r => r.uid)
   )
   history = [doc]
   position = 0
@@ -230,8 +225,6 @@ function draw(previous = null) {
   engine?.destroy()
   $('canvas').replaceChildren()
   $('legend').replaceChildren()
-  $('legend').hidden = !graphMode
-  sidebar.classList.toggle('graph-mode', graphMode)
   if (graphMode) {
     const root = doc.root.data.uid
     engine = graph({
@@ -381,17 +374,6 @@ function draw(previous = null) {
     )
   })
 }
-function switchView(value) {
-  if (value === graphMode) return
-  graphMode = value
-  returns = []
-  focus = null
-  draw()
-  showInfo()
-  status()
-}
-on('asTree', () => switchView(false))
-on('asGraph', () => switchView(true))
 on('resetGraph', () => pick(doc.root.data.uid))
 function snapshot() {
   return {
@@ -633,7 +615,9 @@ function showInfo() {
   } else if (graphMode && engine.nodes.has(selected)) {
     list.append(el('h3', '原图未标注关联关系'))
   } else if (node.children?.length) {
-    list.append(el('h3', '下级分支 · ' + node.children.length))
+    list.append(
+      el('h3', memberHeading(node, graphMode) + ' · ' + node.children.length)
+    )
     for (const c of node.children) {
       const r = el('div', null, 'rel')
       r.append(chip(c.data.uid), el('span', c.children?.length || '›'))
@@ -833,7 +817,7 @@ document.addEventListener(
   })
 )
 const fileOptions = {
-  types: [{ description: '思维导图', accept: { 'application/json': ['.smm'] } }]
+  types: [{ description: '图迹文件', accept: { 'application/json': ['.smm'] } }]
 }
 async function loadFile(file, handle) {
   const str = await file.text()
@@ -961,7 +945,7 @@ on('newMap', () => {
 })
 on('more', () => {
   $('menu').hidden = !$('menu').hidden
-  $('legacy').hidden = !bare
+  $('legacy').hidden = graphMode || !bare
 })
 document.addEventListener('click', e => {
   if (!e.target.closest('#more')) $('menu').hidden = true
@@ -1022,7 +1006,7 @@ for (const [name, caption, icon] of [
   $('samples').append(b)
 }
 icons()
-import { drawNetwork } from './network.js'
+import { drawNetwork } from './network.ts'
 function network(uid) {
   drawNetwork({ uid, idx, edges, navigate })
 }

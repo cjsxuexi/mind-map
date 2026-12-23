@@ -67,14 +67,52 @@ const thousand = () => {
       '.wire[data-from="system-gw"][data-to="system-dev"]'
     ).evaluateAll(els => els.map(e => e.getAttribute('d')))
     assert.equal(new Set(parallel).size, 2)
+    const labels = links.filter(edge => edge.label.trim())
+    const keyOf = e => [e.from, e.to, e.label].join('|')
+    const checkLabels = async (selector, expected) => {
+      const actual = await $(selector).evaluateAll(list =>
+        list.map(g =>
+          [
+            g.dataset.from,
+            g.dataset.to,
+            Array.from(g.querySelectorAll('tspan'), s => s.textContent).join(
+              '\n'
+            )
+          ].join('|')
+        )
+      )
+      assert.deepEqual(actual.sort(), expected.map(keyOf).sort())
+    }
+    await checkLabels('.edge-label', labels)
+    assert.equal(
+      await $('.edge-label')
+        .filter({ hasText: 'HTTP / WS' })
+        .count(),
+      2
+    )
+    const graphOnly = async () => {
+      assert.equal(await $('#views,#asGraph,#asTree,.smm-node').count(), 0)
+      assert.equal(await $('.topology').count(), 1)
+      for (const selector of [
+        '#level',
+        '#focus',
+        '#isolate',
+        '#add',
+        '#duplicate',
+        '#move',
+        '#back'
+      ])
+        assert.equal(await $(selector).isVisible(), false, selector)
+    }
+    await graphOnly()
     const checkLayout = async () => {
       const issues = await $('#canvas').evaluate(canvas => {
         const problems = [],
           box = canvas.getBoundingClientRect()
-        const items = Array.from(
-          canvas.querySelectorAll('.point text,.point .dot'),
-          el => el.getBoundingClientRect()
+        const elements = canvas.querySelectorAll(
+          '.point text,.point .dot,.edge-label text'
         )
+        const items = Array.from(elements, el => el.getBoundingClientRect())
         for (const [i, a] of items.entries()) {
           if (
             a.left < box.left ||
@@ -90,7 +128,13 @@ const thousand = () => {
               a.top < b.bottom &&
               a.bottom > b.top
             )
-              problems.push(['overlap', i, j])
+              problems.push([
+                'overlap',
+                i,
+                j,
+                elements[i].textContent,
+                elements[j].textContent
+              ])
           }
         }
         return problems
@@ -99,6 +143,13 @@ const thousand = () => {
     }
     await checkLayout()
     await shot('full')
+    const invalid = structuredClone(system)
+    invalid.root.data.mmMeta.edges[0].to = 'absent'
+    await open(invalid)
+    assert.match(await $('#toast').innerText(), /缺少业务节点/)
+    await graphOnly()
+    await checkLabels('.edge-label', labels)
+    assert.equal(await $('#state').innerText(), '本机示例')
     for (const id of ids) {
       const related = links.filter(e => e.from === id || e.to === id)
       const neighbors = new Set(
@@ -114,6 +165,14 @@ const thousand = () => {
           await $('.point.near').evaluateAll(els => els.map(e => e.dataset.uid))
         ),
         neighbors
+      )
+      await checkLabels(
+        '.edge-label.lit',
+        related.filter(e => e.label)
+      )
+      assert.equal(
+        await $('.edge-label.dim').count(),
+        labels.length - related.filter(e => e.label).length
       )
       assert.equal(await $('.point.dim').count(), 22 - neighbors.size)
       assert.equal(await $('#relations .rel').count(), related.length)
@@ -150,16 +209,20 @@ const thousand = () => {
     const g = node('system-gw')
     const rect = await g.locator('.dot').boundingBox()
     const before = await g.getAttribute('transform')
+    const ws = $('.edge-label[data-from="system-cloudweb"]')
+    const originalPosition = await ws.getAttribute('transform')
     await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
     await page.mouse.down()
     await page.mouse.move(rect.x + 80, rect.y + 60, { steps: 4 })
     await page.mouse.up()
     assert.notEqual(await g.getAttribute('transform'), before)
+    assert.notEqual(await ws.getAttribute('transform'), originalPosition)
     const scale = await $('#scale').innerText()
     await click('#plus')
     assert.notEqual(await $('#scale').innerText(), scale)
     await click('#fit')
     assert.equal(await g.getAttribute('transform'), before)
+    assert.equal(await ws.getAttribute('transform'), originalPosition)
     assert.equal(await $('#state').innerText(), '本机示例')
     for (const [width, height] of [
       [1920, 1080],
@@ -170,19 +233,10 @@ const thousand = () => {
       await wait()
       await checkLayout()
     }
-    await click('#asTree')
-    await node('system-CLOUD').waitFor()
-    await click('#asGraph')
-    await node('system-gw')
-      .locator('.dot')
-      .waitFor()
-    await click('#asTree')
-    await node('system-CLOUD').waitFor()
+    await graphOnly()
     console.log(
-      'All 23 graph nodes, links, highlighting, details, navigation, drag, zoom and layout OK'
+      'All 23 graph nodes, links, captions, highlighting, details, navigation, drag, zoom and layout OK'
     )
-    assert.equal(await count(), 31)
-    await shot('sys')
     await click('#network')
     await shot('network')
     assert.equal(await $('#graph g[role=button]').count(), 7)
@@ -192,48 +246,79 @@ const thousand = () => {
       .click()
     await shot('device')
     await page.keyboard.press('Escape')
-    await node('system-CLOUD').hover()
-    await node('system-CLOUD')
-      .locator('.smm-expand-btn')
-      .click()
-    await wait()
-    assert.equal(await count(), 23)
     await $('#search').fill('system-dev')
     await $('#search').press('Enter')
-    await node('system-dev').waitFor()
     assert.match(await $('#note').innerText(), /17005/)
-    await click('#back')
-    await wait()
-    assert.equal(await count(), 23)
-    await $('#level').selectOption('all')
-    await wait()
-    await node('system-CLOUD').click()
-    await click('#focus')
-    await wait()
-    assert.equal(await count(), 9)
+    await graphOnly()
     const downloading = page.waitForEvent('download')
     await click('#more')
+    assert.equal(await $('#editor').isVisible(), false)
+    assert.equal(await $('#legacy').isVisible(), false)
     await click('#export')
     const exportDoc = JSON.parse(
       fs.readFileSync(await (await downloading).path(), 'utf8')
     )
     assert.deepEqual(exportDoc, read('01-system.smm'))
-    await click('#back')
-    await wait()
-    assert.equal(await count(), 31)
+    assert.equal(await count(), 23)
     assert.equal(await $('#state').innerText(), '本机示例')
     await click('#samples button:nth-child(2)')
     await node('route-H').waitFor()
     await wait()
-    assert.equal(await $('#views').isVisible(), false)
+    for (const selector of [
+      '#level',
+      '#focus',
+      '#isolate',
+      '#add',
+      '#duplicate',
+      '#move'
+    ])
+      assert.equal(await $(selector).isVisible(), true, selector)
     assert.equal(await $('.topology').count(), 0)
     await shot('route')
     assert.equal(await count(), 14)
     await node('route-H').click()
     assert.match(await $('#note').innerText(), /resolved/)
+    await click('#focus')
+    await wait()
+    assert.ok((await count()) < 14)
+    await click('#back')
+    await wait()
+    assert.equal(await count(), 14)
+    await $('#level').selectOption('1')
+    await wait()
+    assert.ok((await count()) < 14)
+    await $('#search').fill('route-H')
+    await $('#search').press('Enter')
+    await node('route-H').waitFor()
+    await click('#back')
+    await wait()
+    assert.ok((await count()) < 14)
+    await $('#level').selectOption('all')
+    await wait()
+    assert.equal(await count(), 14)
     console.log(
       'Both diagrams, directed neighborhood, fold/search, focus/export and return OK'
     )
+    await node('route-H').click()
+    await click('#move')
+    await $('#target').selectOption('route-B')
+    await click('#apply')
+    await wait()
+    assert.equal(await $('#uid').innerText(), 'route-H')
+    assert.match(await $('#crumb').innerText(), /能核实地图版本？$/)
+    await click('#undo')
+    await wait()
+    assert.match(await $('#crumb').innerText(), /两版一致？$/)
+    assert.equal(await $('#state').innerText(), '本机示例')
+    const literal = read('01-system.smm')
+    literal.root.data.mmMeta.edges[0].label = '<b>literal</b>'
+    literal.root.data.mmMeta.edges[1].label = '   '
+    await open(literal)
+    await checkLabels(
+      '.edge-label',
+      literal.root.data.mmMeta.edges.filter(e => e.label.trim())
+    )
+    assert.equal(await $('.edge-label b').count(), 0)
     const same = read('01-system.smm')
     const A = same.root.children[0].children[0],
       B = same.root.children[1].children[1]
@@ -286,10 +371,7 @@ const thousand = () => {
       .click()
     await addImg(Buffer.from('bad data'))
     assert.match(await $('#toast').innerText(), /损坏/)
-    await click('#move')
-    await $('#target').selectOption('system-CLOUD')
-    await click('#apply')
-    await wait()
+    await graphOnly()
     await page.evaluate(() => {
       let value = ''
       const handle = {
@@ -313,7 +395,8 @@ const thousand = () => {
     await wait()
     const doc = await page.evaluate(() => window.exported())
     assert.deepEqual(doc.root.children[0].children[0], A)
-    const newB = doc.root.children[2].children.at(-1).data
+    const newB = doc.root.children[1].children[1].data
+    assert.deepEqual(doc.root.data.mmMeta.edges, links)
     assert.equal(newB.uid, b)
     assert.equal(newB.note, '仅修改 B\n原始证据')
     assert.equal(Object.keys(doc.root.data.imgMap).length, 1)
@@ -326,6 +409,8 @@ const thousand = () => {
     await node(b)
       .locator('.dot')
       .click()
+    await graphOnly()
+    await checkLabels('.edge-label', labels)
     assert.match(await $('#note').innerText(), /仅修改 B/)
     assert.equal(await $('#thumb').isVisible(), true)
     await page.evaluate(() => window.change())
@@ -333,7 +418,7 @@ const thousand = () => {
     await page.waitForFunction(() => !document.querySelector('#save').disabled)
     assert.match(await $('#toast').innerText(), /外部/)
     console.log(
-      'Same name editing, undo, redo, image dedup + invalid input, move, simulated disk roundtrip and conflict OK'
+      'Same name editing, undo, redo, image dedup + invalid input, simulated disk roundtrip and conflict OK'
     )
     for (const perf of [0, 1]) {
       await page.goto(base + '/?perf=' + perf)

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readView } from './view.ts'
 import { indexMap } from './model.mjs'
-import { topology, layout } from './layout.mjs'
+import { topology, layout } from './layout.ts'
 
 const node = (uid, role, children = []) => ({
   data: { uid, role, text: '同名节点' },
@@ -55,4 +56,32 @@ test('layout keeps independent components and isolated nodes visible without cha
   layout(nodes, 1040, 560)
   assert.deepEqual(positions(), first)
   assert.equal(JSON.stringify([doc, edges]), before)
+})
+
+test('resolve one view from content, without relying on the filename or map ID', () => {
+  const copy = structuredClone(doc)
+  copy.root.data.mmMeta = { edges, groups: 2 }
+  assert.equal(readView(copy).graph, true)
+  copy.root.data.freeNodeTrees = [node('free', 'topic')]
+  assert.equal(readView(copy).graph, false)
+  const tree = node('start', 'topic')
+  tree.data.mmMeta = { groups: 0, edges: [] }
+  assert.equal(readView({ root: tree }).graph, false)
+})
+
+test('a graph refuses invalid edges before replacing the active document', () => {
+  const copy = structuredClone(doc)
+  for (const invalid of [
+    null,
+    { label: 2 },
+    { kind: '??' },
+    { to: 'unknown' },
+    { from: 'g' }
+  ]) {
+    copy.root.data.mmMeta = {
+      groups: 2,
+      edges: [invalid && { ...edges[0], ...invalid }]
+    }
+    assert.throws(() => readView(copy), /第 1 条连线/)
+  }
 })

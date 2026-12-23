@@ -1,5 +1,11 @@
 const path = require('node:path')
 const fs = require('node:fs')
+// esbuild removes type annotations. Refuse to replace the running bundle on errors.
+require('node:child_process').execFileSync(
+  process.execPath,
+  [require.resolve('typescript/bin/tsc'), '--noEmit', '-p', __dirname],
+  { stdio: 'inherit', windowsHide: true }
+)
 const paths = [
   path.resolve(__dirname, '../../simple-mind-map/node_modules'),
   path.resolve(__dirname, '../node_modules'),

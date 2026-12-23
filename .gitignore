@@ -6,3 +6,4 @@ simple-mind-map/types
 utools/dist
 plugin/dist/
 plugin/.test-output/
+.idea

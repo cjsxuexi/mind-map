@@ -7,6 +7,7 @@
 - 主工作区只用于同步、管理 worktree 和集成。不要在 `main` 上直接开发或提交，也不要清理、暂存或覆盖别人的改动。
 - 一个任务一个分支、一个 worktree。目录统一为 `<仓库根目录的父目录>\worktree\<仓库名>-<task>`，`<task>` 使用分支去掉 `feature/` 后的功能名。同一分支只在一个 worktree 检出，并行任务不共用目录或预览端口。
 - 先用 `git worktree list` 和 `git branch -vv` 核对。继续同一任务时复用原分支和目录。遇到同名的其他任务，换一个功能名，不强制占用。
+- 所有任务的计划、分析和设计文档统一存放在 `D:\jk_project\mind-map\plans`（独立本地仓库，各 worktree 共用）。任务完成后，更新对应 Wiki 的任务完成状态，在主题总览和任务卡中记录验收结果，区分待评审与已合入。
 
 以下示例使用 Git Bash，从主仓库根目录执行。将 `graph-labels` 换成本次功能名。命令失败就停下排查，不跳过失败步骤。
 
@@ -21,7 +22,7 @@ git worktree add --no-track -b "$BRANCH" "$WT" origin/main &&
 git -C "$WT" status -sb
 ```
 
-例如，主仓库为 `D:\jk_file\mind-map` 时，`feature/graph-labels` 对应 `D:\jk_file\worktree\mind-map-graph-labels`。只在 `$WT` 内改动、测试和提交。提交信息用 `<type>: <简明中文描述>`，不跳过提交检查。
+例如，主仓库为 `D:\jk_project\mind-map` 时，`feature/graph-labels` 对应 `D:\jk_project\worktree\mind-map-graph-labels`。源码仓库的改动、测试和提交只在 `$WT` 内进行。提交信息用 `<type>: <简明中文描述>`，不跳过提交检查。
 
 ## 2. 随功能迁移 TypeScript
 

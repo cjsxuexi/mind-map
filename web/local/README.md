@@ -31,8 +31,8 @@
 ```json
 {
   "maps": {
-    "01-system.smm": "D:/wiki_smm/domain-a/01-system.smm",
-    "02-route.smm": "D:/wiki_smm/domain-b/02-route.smm"
+    "01-system.smm": "D:/wiki/_smm/domain-a/01-system.smm",
+    "02-route.smm": "D:/wiki/_smm/domain-b/02-route.smm"
   },
   "wiki": [
     {

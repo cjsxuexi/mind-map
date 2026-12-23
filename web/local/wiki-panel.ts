@@ -11,7 +11,7 @@ async function request<T>(
 ): Promise<T> {
   let response: Response
   try {
-    response = await fetch('/wiki', {
+    response = await fetch('./wiki', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Mind-Map': 'wiki' },
       body: JSON.stringify({ action, ref }),

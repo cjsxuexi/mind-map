@@ -3,7 +3,13 @@ import { graph } from './graph.ts'
 import { readView, configureView, memberHeading } from './view.ts'
 import { icons } from './icons.js'
 import { showWiki } from './wiki-panel.ts'
-import { checkPublished, clearLink, resolveTargets } from './map-link.ts'
+import {
+  checkPublished,
+  clearLink,
+  publishedMap,
+  publishedNames,
+  resolveTargets
+} from './map-link.ts'
 import {
   initialMap,
   mapLinkDialog,
@@ -1028,18 +1034,12 @@ window.addEventListener('beforeunload', e => {
     e.returnValue = ''
   }
 })
-async function json(url) {
-  const r = await fetch(url)
-  if (!r.ok) throw Error('文件不可用，请检查 ' + url)
-  return r.json()
-}
 async function sample(name, link = null) {
   if (!ready()) return
-  const data = await json('/maps/' + encodeURIComponent(name))
-  openDoc(prepare(data), name, null, name, false, link)
+  openDoc(await publishedMap(name), name, null, name, false, link)
 }
 on('candidate', async () => {
-  const files = (await json('/maps')).filter(
+  const files = (await publishedNames()).filter(
     n => !['01-system.smm', '02-route.smm'].includes(n)
   )
   if (!files.length) return toast('暂无候选，可用「打开」选择本地 .smm')

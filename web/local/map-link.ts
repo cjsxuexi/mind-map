@@ -1,67 +1,29 @@
 import type { MapNode, NodeIndex } from './layout.ts'
 import { prepare } from './model.mjs'
+import {
+  mapQuery,
+  parseLink,
+  validFile,
+  wikiTarget,
+  wikiURI
+} from './map-uri.ts'
+import type { MapLink } from './map-uri.ts'
 
-export type MapLink = { file: string; mapId?: string; ids: string[] }
-
-function valid(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    !!value.trim() &&
-    !/[\x00-\x1f\x7f]/.test(value)
-  )
-}
-
-function validFile(name: string) {
-  return valid(name) && !/[/\\:]/.test(name) && name.endsWith('.smm')
-}
-
-// Keep the two old entry points. An explicit but invalid destination must
-// never fall back to a different diagram.
-export function parseLink(url: URL): MapLink {
-  const query = url.searchParams
-  const map = query.get('map')
-  const mapId = query.get('mapId')
-  const ids = [...new Set(query.getAll('uid'))]
-  const file =
-    map === null || map === 'system'
-      ? '01-system.smm'
-      : map === 'route'
-      ? '02-route.smm'
-      : map
-  if (
-    query.getAll('map').length > 1 ||
-    query.getAll('mapId').length > 1 ||
-    !validFile(file) ||
-    (mapId !== null && (!valid(mapId) || map === null)) ||
-    (ids.length && !mapId) ||
-    !ids.every(valid)
-  )
-    throw Error('导图链接无效，请重新从节点详情复制 Wiki 链接')
-  return { file, mapId: mapId ?? undefined, ids }
-}
-
-export function linkURL(origin: string, target: MapLink) {
-  if (!valid(target.mapId)) throw Error('导图缺少稳定 ID，请先保存并重新打开')
-  const url = new URL('/', origin)
-  url.searchParams.set('map', target.file)
-  url.searchParams.set('mapId', target.mapId)
-  for (const uid of new Set(target.ids)) url.searchParams.append('uid', uid)
-  parseLink(url)
-  return url.href
-}
-
-export function markdownLink(origin: string, target: MapLink, title: string) {
+export function markdownLink(target: MapLink, title: string) {
   const caption = title
     .replace(/\s+/g, ' ')
     .replace(/[\\\[\]<>*_~\x60]/g, '\\$&')
-  return '[' + caption + '](' + linkURL(origin, target) + ')'
+  return '[' + caption + '](' + wikiURI(target) + ')'
 }
 
-// Only revive links created for the loopback map reader, never an arbitrary
-// URL found in a note. Use the current instance when reading a preview link.
+// Resolve on the current page, including when mounted under a path prefix.
+// Old loopback links still work, but their old host and port are discarded.
 export function readerLink(href: string) {
   try {
     const url = new URL(href)
+    if (url.protocol === 'wiki-smm:') {
+      return mapQuery(wikiTarget(href))
+    }
     if (
       url.protocol !== 'http:' ||
       !['localhost', '127.0.0.1'].includes(url.hostname) ||
@@ -75,8 +37,7 @@ export function readerLink(href: string) {
     )
       return
     const target = parseLink(url)
-    if (target.mapId)
-      return linkURL(url.origin, target).slice(url.origin.length)
+    if (target.mapId) return mapQuery(target)
   } catch {
     return
   }
@@ -115,17 +76,28 @@ export function clearLink(file?: string) {
   window.history.replaceState(null, '', url)
 }
 
+export async function publishedNames(): Promise<string[]> {
+  const list = await fetch('./maps')
+  if (!list.ok) throw Error('无法读取本机导图清单')
+  const names: unknown = await list.json()
+  if (!Array.isArray(names) || !names.every(validFile))
+    throw Error('导图清单格式无效')
+  return names
+}
+
+export async function publishedMap(file: string) {
+  if (!validFile(file)) throw Error('导图文件名无效')
+  const response = await fetch('./maps/' + encodeURIComponent(file))
+  if (!response.ok) throw Error('登记的导图不可用，请检查文件位置')
+  return prepare(await response.json())
+}
+
 // A local picker does not expose its absolute path. Compare against the
 // registered copy before advertising a URL, without uploading the local file.
 export async function checkPublished(file: string, doc: unknown) {
-  const list = await fetch('/maps')
-  if (!list.ok) throw Error('无法读取本机导图清单')
-  const names: unknown = await list.json()
-  if (!Array.isArray(names) || !names.includes(file) || !validFile(file))
+  if (!(await publishedNames()).includes(file))
     throw Error('此文件未登记。请在 .run/local.json 的 maps 中配置文件名与路径')
-  const response = await fetch('/maps/' + encodeURIComponent(file))
-  if (!response.ok) throw Error('登记的导图不可用，请检查文件位置')
-  const published = prepare(await response.json())
+  const published = await publishedMap(file)
   if (
     published.upgrade ||
     JSON.stringify(published.doc) !== JSON.stringify(doc)

@@ -10,6 +10,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const base = 'http://127.0.0.1:' + (process.env.MAP_PORT || '18088')
 const { config, mapFiles } = require('./local-files.ts')
+const { resolveWikiURI } = require('./map-uri.ts')
 const read = name =>
   JSON.parse(fs.readFileSync(mapFiles(__dirname).get(name), 'utf8'))
 const thousand = () => {
@@ -369,7 +370,7 @@ const thousand = () => {
         )
         assert.equal(await $('.wiki-dialog article img').count(), 0)
         for (const a of await $('.wiki-dialog article a').all())
-          assert.ok((await a.getAttribute('href')).startsWith('/?map='))
+          assert.ok((await a.getAttribute('href')).startsWith('?map='))
         await page.keyboard.press('Escape')
       }
       await $('.wiki-actions button[title^="移除"]').last().click()
@@ -609,7 +610,10 @@ const thousand = () => {
       await click('#mapLink')
       const link = async () => {
         const md = await $('.map-link-dialog textarea').inputValue()
-        return md.slice(md.lastIndexOf('](') + 2, -1)
+        const uri = md.slice(md.lastIndexOf('](') + 2, -1)
+        assert.ok(uri.startsWith('wiki-smm://open?map='))
+        assert.ok(!md.includes(base))
+        return uri
       }
       const single = await link()
       assert.deepEqual(new URL(single).searchParams.getAll('uid'), [first])
@@ -629,7 +633,7 @@ const thousand = () => {
       assert.ok(
         (await page.evaluate(() => window.copied)).endsWith('](' + pair + ')')
       )
-      await page.goto(pair)
+      await page.goto(resolveWikiURI(pair, base))
       await $('#canvas .wiki-target').nth(1).waitFor()
       assert.equal(await $('#uid').innerText(), first)
       await click('[data-target="' + second + '"]')
@@ -640,17 +644,17 @@ const thousand = () => {
       await shot('targets-' + first)
       await click('#linkTargets > button')
       assert.equal(await $('#canvas .wiki-target').count(), 0)
-      await page.goto(single)
+      await page.goto(resolveWikiURI(single, base))
       await $('#canvas .wiki-target').waitFor()
       assert.equal(await $('#uid').innerText(), first)
       await click('#mapLink')
       await click('.map-summary button')
       const whole = await link()
-      await page.goto(whole)
+      await page.goto(resolveWikiURI(whole, base))
       await node(first).waitFor()
       assert.equal(await $('#linkTargets').isVisible(), false)
       assert.equal(await $('#uid').innerText(), read(file).root.data.uid)
-      await page.goto(pair + '&uid=missing')
+      await page.goto(resolveWikiURI(pair + '&uid=missing', base))
       await $('.link-error').waitFor()
       assert.equal(await count(), 0)
     }

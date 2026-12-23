@@ -17,10 +17,13 @@ export function validKey(value: unknown): value is string {
 }
 
 export function wikiPath(name: unknown): name is string {
+  return wikiRelativePath(name) && /\.md$/i.test(name)
+}
+
+export function wikiRelativePath(name: unknown): name is string {
   return (
     typeof name === 'string' &&
     name.length <= 1024 &&
-    /\.md$/i.test(name) &&
     name
       .split('/')
       .every(

@@ -1,7 +1,8 @@
 import type { NodeIndex } from './layout.ts'
 import { button, element, modal } from './wiki-panel.ts'
-import { isTarget, linkURL, markdownLink, parseLink } from './map-link.ts'
-import type { MapLink } from './map-link.ts'
+import { isTarget, markdownLink } from './map-link.ts'
+import { parseLink, wikiURI } from './map-uri.ts'
+import type { MapLink } from './map-uri.ts'
 
 export async function initialMap(
   canvas: HTMLElement,
@@ -72,7 +73,7 @@ export function mapLinkDialog({
       (ids.size
         ? ' · ' + labels + (ids.size > 3 ? ' 等 ' + ids.size + ' 个节点' : '')
         : '')
-    preview.value = markdownLink(location.origin, target(), caption)
+    preview.value = markdownLink(target(), caption)
   }
   const render = () => {
     const q = search.value.trim().toLowerCase()
@@ -102,11 +103,11 @@ export function mapLinkDialog({
       choices.append(element('p', '没有匹配的节点'))
   }
   const copy = async (markdown: boolean) => {
-    const value = markdown ? preview.value : linkURL(location.origin, target())
+    const value = markdown ? preview.value : wikiURI(target())
     try {
       await navigator.clipboard.writeText(value)
       dialog.close()
-      toast(markdown ? '已复制 Markdown 链接，可粘贴到 Wiki' : '已复制本机网址')
+      toast(markdown ? '已复制 Markdown 链接，可粘贴到 Wiki' : '已复制导图链接')
     } catch {
       window.prompt('请手动复制链接', value)
     }
@@ -127,7 +128,7 @@ export function mapLinkDialog({
   const primary = button('复制 Markdown', () => copy(true), notify)
   primary.className = 'primary'
   actions.append(
-    button('复制网址', () => copy(false), notify),
+    button('复制链接', () => copy(false), notify),
     primary
   )
   dialog.append(
@@ -136,6 +137,10 @@ export function mapLinkDialog({
     search,
     choices,
     preview,
+    element(
+      'small',
+      '链接不含服务地址。在 Obsidian 中使用前，需在本机注册 wiki-smm 协议。'
+    ),
     actions
   )
   search.oninput = render

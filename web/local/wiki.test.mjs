@@ -9,12 +9,11 @@ import { mapFiles } from './local-files.ts'
 import { prepare, pack, moveNode, indexMap } from './model.mjs'
 import {
   checkPublished,
-  linkURL,
   markdownLink,
-  parseLink,
   readerLink,
   resolveTargets
 } from './map-link.ts'
+import { parseLink, resolveWikiURI, wikiTarget, wikiURI } from './map-uri.ts'
 
 const origin = 'http://127.0.0.1:18089'
 const target = { file: '图 A+B.smm', mapId: 'x?#', ids: ['中文 & +', 'a,b'] }
@@ -24,12 +23,12 @@ test('only registered files with the same saved data can generate a link', async
   const paths = []
   t.mock.method(globalThis, 'fetch', async path => {
     paths.push(path)
-    return Response.json(path === '/maps' ? [target.file] : doc)
+    return Response.json(path === './maps' ? [target.file] : doc)
   })
   await assert.rejects(checkPublished('private.smm', doc), /未登记/)
-  assert.deepEqual(paths, ['/maps'])
+  assert.deepEqual(paths, ['./maps'])
   await checkPublished(target.file, doc)
-  assert.equal(paths.at(-1), '/maps/' + encodeURIComponent(target.file))
+  assert.equal(paths.at(-1), './maps/' + encodeURIComponent(target.file))
   const copy = structuredClone(doc)
   copy.root.data.text = '副本'
   await assert.rejects(checkPublished(target.file, copy), /同名导图不一致/)
@@ -39,17 +38,58 @@ test('whole map, single and multiple UIDs survive Markdown and URL encoding', t 
   const { write, call } = fixture(t)
   for (const ids of [[], target.ids.slice(0, 1), target.ids]) {
     const link = { ...target, ids }
-    const url = linkURL(origin, link)
-    assert.deepEqual(parseLink(new URL(url)), link)
-    assert.equal(readerLink(url), url.slice(origin.length))
-    const md = markdownLink(origin, link, '站点[1] (A)\n测试')
+    const uri = wikiURI(link)
+    assert.ok(uri.startsWith('wiki-smm://open?map='))
+    assert.deepEqual(wikiTarget(uri), link)
+    const local = resolveWikiURI(uri, origin)
+    const remote = resolveWikiURI(uri, 'https://maps.example.org/team/mind-map')
+    assert.equal(new URL(remote).pathname, '/team/mind-map/')
+    for (const url of [local, remote]) {
+      assert.deepEqual(parseLink(new URL(url)), link)
+      assert.equal(readerLink(uri), new URL(url).search)
+      assert.equal(new URL(readerLink(uri), url).href, url)
+    }
+    assert.equal(readerLink(local), readerLink(uri))
+    const md = markdownLink(link, '站点[1] (A)\n测试')
     write(ref.path, '## ' + ref.heading + '\n' + md)
     const { html } = call('read')
-    assert.ok(html.includes(url.replaceAll('&', '&amp;')))
+    assert.ok(html.includes(uri.replaceAll('&', '&amp;')))
+    assert.doesNotMatch(html, /https?:|127\.0\.0\.1|18089/)
     assert.match(html, /站点\[1\] \(A\) 测试/)
   }
   assert.equal(parseLink(new URL(origin + '/?map=route')).file, '02-route.smm')
   assert.equal(parseLink(new URL(origin)).file, '01-system.smm')
+})
+
+test('the protocol requires an explicit map and ID and cannot override the configured origin', () => {
+  const uri = wikiURI(target)
+  for (const bad of [
+    'wiki-smm://open?map=x.smm',
+    'wiki-smm://open?mapId=x',
+    'wiki-smm://open?map=route&mapId=route',
+    'wiki-smm://open?map=..%2Fx.smm&mapId=x',
+    uri.replace('open', 'open@elsewhere'),
+    uri.replace('open', 'open:444'),
+    uri.replace('open', 'open/../'),
+    uri + '&mapId=other',
+    uri + '&uid=',
+    uri + '&uid=%0dtest',
+    uri + '&url=https://example.org',
+    uri + '#fragment'
+  ]) {
+    assert.equal(readerLink(bad), undefined)
+    assert.throws(() => resolveWikiURI(bad, origin))
+  }
+  for (const base of [
+    undefined,
+    'file:///dir',
+    'javascript:alert(1)',
+    'https://me:pw@host',
+    origin + '?map=x.smm',
+    origin + '#test'
+  ]) {
+    assert.throws(() => resolveWikiURI(uri, base))
+  }
 })
 
 test('bad aliases, partial addresses and links to other services stay inert', () => {
@@ -312,6 +352,42 @@ test('only configured SMM aliases and candidate names appear in the map list', t
   assert.equal(maps.get('01-system.smm'), file)
   assert.equal(maps.size, 2)
   assert.ok(maps.has('candidate.smm'))
+})
+
+test('a Wiki move changes only the root for both sections and registered SMM aliases', t => {
+  const a = fixture(t)
+  const b = fixture(t)
+  const rel = '_smm/TC+DG/图 A+B.smm'
+  a.write('.run/maps/' + target.file, 'stale')
+  const register = (sources, file = rel) => {
+    a.write(
+      '.run/local.json',
+      JSON.stringify({
+        maps: { [target.file]: { repo: ref.repo, path: file } },
+        wiki: sources
+      })
+    )
+    return mapFiles(a.dir).get(target.file)
+  }
+  const uri = wikiURI(target)
+  for (const { source, write, dir } of [a, b]) {
+    write(rel, dir)
+    write(ref.path, '## ' + ref.heading + '\n' + markdownLink(target, '入口'))
+    assert.equal(fs.readFileSync(register([source]), 'utf8'), dir)
+    assert.ok(
+      wikiRequest([source], { action: 'read', ref }).html.includes(
+        uri.replaceAll('&', '&amp;')
+      )
+    )
+  }
+  assert.throws(() => register([]))
+  assert.throws(() => register([a.source, b.source]))
+  assert.throws(() => register([{ ...a.source, version: 'old' }]))
+  for (const file of ['../x.smm', 'D:/x.smm', 'a.md', 'x:y.smm']) {
+    assert.throws(() => register([a.source], file))
+  }
+  fs.symlinkSync(b.dir, path.join(a.dir, 'redirect'), 'junction')
+  assert.throws(() => register([a.source], 'redirect/' + rel))
 })
 
 test('only same-origin POST can read authorized chapters and config changes apply immediately', async t => {

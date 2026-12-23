@@ -1,0 +1,14 @@
+{
+  "name": "mind-map-local",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node build.cjs",
+    "test": "node --test model.test.mjs plugin.test.mjs layout.test.mjs",
+    "verify": "node verify.cjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

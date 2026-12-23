@@ -1,0 +1,10 @@
+{
+  "name": "mind-local",
+  "interface": { "displayName": "本地导图" },
+  "plugins": [{
+    "name": "wiki-map",
+    "source": { "source": "local", "path": "./plugins/wiki-map" },
+    "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+    "category": "Productivity"
+  }]
+}

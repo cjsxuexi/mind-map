@@ -1,0 +1,6 @@
+{
+  "name": "wiki-map",
+  "version": "0.1.0",
+  "description": "从指定章节转换 Mermaid，按 UID 检查并另存 SMM 候选。",
+  "skills": "./skills/"
+}

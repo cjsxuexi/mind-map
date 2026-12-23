@@ -1,0 +1,70 @@
+import { indexMap, connections } from './model.mjs'
+import type { Edge, MapNode, NodeIndex } from './layout.ts'
+
+type Root = MapNode & {
+  data: { mmMeta?: { groups?: number }; freeNodeTrees?: MapNode[] }
+}
+
+function isEdge(edge: unknown): edge is Edge {
+  return (
+    typeof edge === 'object' &&
+    edge !== null &&
+    'from' in edge &&
+    typeof edge.from === 'string' &&
+    'to' in edge &&
+    typeof edge.to === 'string' &&
+    (!('label' in edge) || typeof edge.label === 'string') &&
+    (!('kind' in edge) ||
+      edge.kind === '-->' ||
+      edge.kind === '<-->' ||
+      edge.kind === '-.->')
+  )
+}
+
+// Resolve once on open. A free tree would be lost on a single network canvas.
+export function readView(doc: { root: Root }) {
+  const { data } = doc.root
+  const graph =
+    data.role === 'overview' &&
+    (data.mmMeta?.groups ?? 0) > 0 &&
+    !data.freeNodeTrees?.length
+  const idx: NodeIndex = indexMap(doc)
+  const edges: Edge[] = connections(doc)
+  if (!Array.isArray(edges)) throw Error('连线列表格式错误')
+  if (graph) {
+    const endpoint = (id: string) => {
+      const row = idx.get(id)
+      return row && !['overview', 'group'].includes(row.node.data.role ?? '')
+    }
+    for (const [i, edge] of edges.entries()) {
+      if (!isEdge(edge))
+        throw Error(`第 ${i + 1} 条连线格式错误，请检查端点、方向和标签`)
+      if (!endpoint(edge.from) || !endpoint(edge.to))
+        throw Error(
+          `第 ${i + 1} 条连线缺少业务节点 · ${edge.from} → ${edge.to}`
+        )
+    }
+  }
+  return { graph, idx, edges }
+}
+
+export function configureView(graph: boolean) {
+  for (const id of [
+    'level',
+    'focus',
+    'isolate',
+    'add',
+    'duplicate',
+    'move',
+    'editor'
+  ])
+    document.getElementById(id)!.hidden = graph
+  document.getElementById('legend')!.hidden = !graph
+  document.getElementById('stage')!.classList.toggle('graph-mode', graph)
+  document.querySelector('aside')!.classList.toggle('graph-mode', graph)
+}
+
+export function memberHeading(node: MapNode, graph: boolean) {
+  if (!graph) return '下级分支'
+  return node.data.role === 'overview' ? '节点分组' : '组内节点'
+}

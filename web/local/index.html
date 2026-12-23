@@ -73,6 +73,7 @@
           <button id="sidebar" data-icon="side" title="节点详情"></button>
         </div>
         <div id="legend" hidden></div>
+        <div id="linkTargets" hidden></div>
         <div id="canvas"></div>
         <div id="hud">
           <div class="stats"><i></i><span id="stats"></span></div>
@@ -93,7 +94,10 @@
         <div id="info">
           <div id="crumb"></div>
           <h1 id="title"></h1>
-          <div id="uid"></div>
+          <div class="node-id">
+            <div id="uid"></div>
+            <button id="mapLink" title="复制可粘贴到 Wiki 的导图或节点链接" data-icon="copy">生成 Wiki 链接</button>
+          </div>
           <div class="tools">
             <button id="edit" data-icon="edit">编辑</button
             ><button id="add" data-icon="plus">子节点</button

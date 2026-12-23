@@ -541,6 +541,122 @@ h3 {
   font: 11.5px/1.55 Consolas, monospace;
   color: #789;
 }
+.node-id,
+.map-summary,
+#linkTargets,
+.target-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.node-id,
+.map-summary {
+  justify-content: space-between;
+}
+#mapLink,
+.map-summary button,
+#linkTargets button {
+  color: var(--green);
+  font-size: 12px;
+  padding: 3px 6px;
+  min-height: 26px;
+}
+#mapLink {
+  flex: none;
+}
+#linkTargets {
+  background: #fff8e7;
+  border: 1px solid #efdfb7;
+  border-radius: 9px;
+  margin: 10px 18px 0;
+  padding: 4px 8px;
+  color: #815011;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.target-list {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#linkTargets button.active {
+  color: white;
+  background: var(--green);
+}
+#linkTargets button[data-target] {
+  max-width: min(300px, 45vw);
+  overflow: hidden;
+  display: block;
+  text-overflow: ellipsis;
+}
+#canvas .point.wiki-target .halo {
+  opacity: 1;
+  fill: #ffbf45;
+  fill-opacity: .28;
+  stroke: #cb7907;
+  stroke-width: 2.8;
+}
+#canvas .smm-node.wiki-target > .smm-node-shape,
+#canvas .smm-node.wiki-target > path:first-of-type {
+  stroke: #cb7907;
+  stroke-width: 3px;
+}
+#canvas .wiki-target.chosen {
+  filter: drop-shadow(0 2px 4px #b16c1599);
+}
+.map-summary {
+  margin: 8px 0;
+}
+.wiki-dialog.map-link-dialog {
+  width: min(94vw, 540px);
+}
+.map-choices {
+  max-height: 33dvh;
+  overflow: auto;
+  margin: 10px 0;
+}
+.map-choices label {
+  display: flex;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 8px;
+}
+.map-choices label:hover {
+  background: #f0f4f7;
+}
+.map-choices label:has(:checked) {
+  background: var(--wash);
+}
+.map-choices input {
+  flex: none;
+  width: 16px;
+  accent-color: var(--green);
+}
+.map-choices small {
+  display: block;
+}
+.map-link-dialog textarea {
+  resize: vertical;
+  min-height: 72px;
+  font: 12px/1.5 Consolas, monospace;
+}
+.wiki-dialog article a {
+  color: var(--green);
+  display: inline;
+  text-decoration: underline;
+  white-space: normal;
+  padding: 0;
+}
+.link-error {
+  max-width: 440px;
+  margin: 15vh auto;
+  overflow-wrap: anywhere;
+  padding: 24px;
+}
+body:has(.link-error) :is(aside, .toolbar, #hud, #save, #more) {
+  display: none;
+}
 .tools {
   gap: 5px;
   border-bottom: 1px solid var(--line);

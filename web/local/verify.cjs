@@ -367,10 +367,9 @@ const thousand = () => {
         assert.ok(
           (await $('.wiki-dialog small').innerText()).includes(ref.path)
         )
-        assert.equal(
-          await $('.wiki-dialog article a, .wiki-dialog article img').count(),
-          0
-        )
+        assert.equal(await $('.wiki-dialog article img').count(), 0)
+        for (const a of await $('.wiki-dialog article a').all())
+          assert.ok((await a.getAttribute('href')).startsWith('/?map='))
         await page.keyboard.press('Escape')
       }
       await $('.wiki-actions button[title^="移除"]').last().click()
@@ -582,6 +581,82 @@ const thousand = () => {
     await wait()
     assert.equal(await count(), 33)
     console.log('Free tree navigation OK')
+    for (const [file, first, second] of [
+      ['01-system.smm', 'system-gw', 'system-dev'],
+      ['02-route.smm', 'route-E', 'route-F']
+    ]) {
+      await page.goto(base + '/?map=' + file)
+      await node(first).waitFor()
+      if (file === '02-route.smm') {
+        const reopen = async value => {
+          await $('#file').setInputFiles({
+            name: file,
+            mimeType: 'application/json',
+            buffer: Buffer.from(JSON.stringify(value))
+          })
+          await wait()
+        }
+        const copy = read(file)
+        copy.root.data.text = '同名副本'
+        await reopen(copy)
+        await click('#mapLink')
+        await $('#toast').filter({ hasText: '同名导图不一致' }).waitFor()
+        assert.equal(await $('.map-link-dialog').count(), 0)
+        await reopen(read(file))
+      }
+      if (file === '01-system.smm') await node(first).locator('.dot').click()
+      else await node(first).click()
+      await click('#mapLink')
+      const link = async () => {
+        const md = await $('.map-link-dialog textarea').inputValue()
+        return md.slice(md.lastIndexOf('](') + 2, -1)
+      }
+      const single = await link()
+      assert.deepEqual(new URL(single).searchParams.getAll('uid'), [first])
+      await $('.map-link-dialog input[type=search]').fill(second)
+      await $('.map-choices input').check()
+      const pair = await link()
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, 'clipboard', {
+          value: {
+            writeText: async text => {
+              window.copied = text
+            }
+          }
+        })
+      )
+      await click('.map-link-dialog .primary')
+      assert.ok(
+        (await page.evaluate(() => window.copied)).endsWith('](' + pair + ')')
+      )
+      await page.goto(pair)
+      await $('#canvas .wiki-target').nth(1).waitFor()
+      assert.equal(await $('#uid').innerText(), first)
+      await click('[data-target="' + second + '"]')
+      await wait()
+      assert.equal(await $('#uid').innerText(), second)
+      assert.equal(await $('#canvas .wiki-target').count(), 2)
+      assert.equal(await $('#state').innerText(), '本机示例')
+      await shot('targets-' + first)
+      await click('#linkTargets > button')
+      assert.equal(await $('#canvas .wiki-target').count(), 0)
+      await page.goto(single)
+      await $('#canvas .wiki-target').waitFor()
+      assert.equal(await $('#uid').innerText(), first)
+      await click('#mapLink')
+      await click('.map-summary button')
+      const whole = await link()
+      await page.goto(whole)
+      await node(first).waitFor()
+      assert.equal(await $('#linkTargets').isVisible(), false)
+      assert.equal(await $('#uid').innerText(), read(file).root.data.uid)
+      await page.goto(pair + '&uid=missing')
+      await $('.link-error').waitFor()
+      assert.equal(await count(), 0)
+    }
+    console.log(
+      'Markdown links open whole diagrams, one or multiple nodes; stale targets refused'
+    )
     for (const [file, text] of [
       ['01-system.smm', 'port-device'],
       ['02-route.smm', '切回来源图']

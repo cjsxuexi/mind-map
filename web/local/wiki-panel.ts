@@ -1,5 +1,6 @@
 import { address, locator, readRef, sameRef } from './wiki-ref.ts'
 import type { Catalog, WikiRef } from './wiki-ref.ts'
+import { readerLink } from './map-link.ts'
 
 type Notify = (message: string) => void
 type Save = (refs: unknown[]) => void
@@ -25,7 +26,7 @@ async function request<T>(
   return data
 }
 
-function element<K extends keyof HTMLElementTagNameMap>(
+export function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text = '',
   cls = ''
@@ -36,7 +37,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return node
 }
 
-function button(
+export function button(
   text: string,
   fn: () => void | Promise<void>,
   notify: Notify,
@@ -57,7 +58,7 @@ function button(
   return btn
 }
 
-function modal(title: string) {
+export function modal(title: string) {
   const dialog = element('dialog', '', 'wiki-dialog')
   const header = element('div', '', 'dialog-head')
   const message = element('div', '', 'wiki-message')
@@ -76,12 +77,23 @@ function modal(title: string) {
   return { dialog, notify }
 }
 
-// Keep only inert, formatted text. No document HTML, attributes, active
-// links or image requests can cross into the editor.
+// Rebuild local map links from validated fields. Discard all other URLs,
+// document attributes and embedded content.
 function article(html: string) {
   const template = element('template')
   template.innerHTML = html
   for (const node of template.content.querySelectorAll('*')) {
+    if (node.tagName === 'A') {
+      const href = readerLink(node.getAttribute('href') || '')
+      if (href) {
+        const link = element('a', node.textContent || '打开导图')
+        link.href = href
+        link.target = '_blank'
+        link.rel = 'noopener noreferrer'
+        node.replaceWith(link)
+        continue
+      }
+    }
     if (
       !/^(H[1-6]|P|BLOCKQUOTE|PRE|CODE|STRONG|EM|S|OL|UL|LI|HR|BR|TABLE|THEAD|TBODY|TR|TH|TD)$/.test(
         node.tagName

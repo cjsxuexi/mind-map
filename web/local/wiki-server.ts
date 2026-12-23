@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import MarkdownIt from 'markdown-it'
 import { config } from './local-files.ts'
+import { readerLink } from './map-link.ts'
 import {
   readRef,
   validKey,
@@ -72,7 +73,13 @@ function load(source: Source, file: string) {
 // blocks and fenced examples do not count. Never render from this parser.
 const parser = new MarkdownIt({ html: true })
 const reader = new MarkdownIt({ html: false })
-reader.renderer.rules.link_open = reader.renderer.rules.link_close = () => ''
+reader.renderer.rules.link_open = (tokens, i) => {
+  const href = tokens[i].attrGet('href') || ''
+  return readerLink(href)
+    ? '<a href="' + reader.utils.escapeHtml(href) + '">'
+    : '<a>'
+}
+reader.renderer.rules.link_close = () => '</a>'
 reader.renderer.rules.image = () => '〔图片〕'
 
 export function headings(text: string) {

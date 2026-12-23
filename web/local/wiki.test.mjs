@@ -7,6 +7,101 @@ import { headings, serveWiki, wikiRequest } from './wiki-server.ts'
 import { readRef, locator } from './wiki-ref.ts'
 import { mapFiles } from './local-files.ts'
 import { prepare, pack, moveNode, indexMap } from './model.mjs'
+import {
+  checkPublished,
+  linkURL,
+  markdownLink,
+  parseLink,
+  readerLink,
+  resolveTargets
+} from './map-link.ts'
+
+const origin = 'http://127.0.0.1:18089'
+const target = { file: '图 A+B.smm', mapId: 'x?#', ids: ['中文 & +', 'a,b'] }
+
+test('only registered files with the same saved data can generate a link', async t => {
+  const { doc } = prepare({ data: { uid: 'x', text: '入口' } })
+  const paths = []
+  t.mock.method(globalThis, 'fetch', async path => {
+    paths.push(path)
+    return Response.json(path === '/maps' ? [target.file] : doc)
+  })
+  await assert.rejects(checkPublished('private.smm', doc), /未登记/)
+  assert.deepEqual(paths, ['/maps'])
+  await checkPublished(target.file, doc)
+  assert.equal(paths.at(-1), '/maps/' + encodeURIComponent(target.file))
+  const copy = structuredClone(doc)
+  copy.root.data.text = '副本'
+  await assert.rejects(checkPublished(target.file, copy), /同名导图不一致/)
+})
+
+test('whole map, single and multiple UIDs survive Markdown and URL encoding', t => {
+  const { write, call } = fixture(t)
+  for (const ids of [[], target.ids.slice(0, 1), target.ids]) {
+    const link = { ...target, ids }
+    const url = linkURL(origin, link)
+    assert.deepEqual(parseLink(new URL(url)), link)
+    assert.equal(readerLink(url), url.slice(origin.length))
+    const md = markdownLink(origin, link, '站点[1] (A)\n测试')
+    write(ref.path, '## ' + ref.heading + '\n' + md)
+    const { html } = call('read')
+    assert.ok(html.includes(url.replaceAll('&', '&amp;')))
+    assert.match(html, /站点\[1\] \(A\) 测试/)
+  }
+  assert.equal(parseLink(new URL(origin + '/?map=route')).file, '02-route.smm')
+  assert.equal(parseLink(new URL(origin)).file, '01-system.smm')
+})
+
+test('bad aliases, partial addresses and links to other services stay inert', () => {
+  for (const q of [
+    'map=',
+    'map=../test.smm',
+    'map=C%3A%5Ca.smm',
+    'map=a.smm&map=b.smm',
+    'uid=x',
+    'mapId=x',
+    'map=a.smm&mapId=x&uid='
+  ]) {
+    const url = new URL(origin + '/?' + q)
+    assert.throws(() => parseLink(url))
+    assert.equal(readerLink(url.href), undefined)
+  }
+  for (const other of [
+    'https://example.org',
+    'http://localhost:1234/editor',
+    'http://localhost@other.example',
+    'javascript:',
+    'file://'
+  ]) {
+    assert.equal(readerLink(other + '/?map=route&mapId=x'), undefined)
+  }
+})
+
+test('move, rename, duplicate display names and folded paths resolve by exact IDs only', () => {
+  const { doc } = prepare({
+    data: { uid: 'r' },
+    children: [
+      {
+        data: { uid: 'a', text: '同名', expand: false },
+        children: [{ data: { uid: 'x', text: '同名' } }]
+      },
+      { data: { uid: 'b', text: '同名', expand: false } }
+    ]
+  })
+  const link = { ...target, ids: ['x', 'a'] }
+  const resolve = request =>
+    resolveTargets(request, target.mapId, indexMap(doc), false)
+  assert.deepEqual(resolve(link), new Set(['a', 'r']))
+  moveNode(doc, 'x', 'b')
+  indexMap(doc).get('x').node.data.text = '改名'
+  assert.deepEqual(resolve(link), new Set(['b', 'r']))
+  assert.throws(() => resolve({ ...link, mapId: 'replaced' }), /ID 不一致/)
+  assert.throws(
+    () => resolve({ ...link, ids: ['x', 'unknown'] }),
+    /目标节点不存在/
+  )
+  assert.equal(indexMap(doc).get('b').node.data.expand, false)
+})
 
 const ref = { repo: 'wiki', path: '甲 + A/记录.md', heading: '怎样 复现？' }
 const text =

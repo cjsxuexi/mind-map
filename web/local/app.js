@@ -3,6 +3,13 @@ import { graph } from './graph.ts'
 import { readView, configureView, memberHeading } from './view.ts'
 import { icons } from './icons.js'
 import { showWiki } from './wiki-panel.ts'
+import { checkPublished, clearLink, resolveTargets } from './map-link.ts'
+import {
+  initialMap,
+  mapLinkDialog,
+  showTargets,
+  updateTargets
+} from './map-link-panel.ts'
 import {
   prepare,
   project,
@@ -56,6 +63,7 @@ window.matchMedia('(max-width: 760px)').addEventListener('change', e => {
   if (graphMode) sidebar.hidden = e.matches
 })
 const draftKey = 'map-local-draft-v1'
+let targets = new Set()
 let graphMode,
   doc,
   idx,
@@ -128,16 +136,27 @@ function remember() {
   }
   status()
 }
-function openDoc(item, name, source = null, sample = '', edited = false) {
-  $('toast').hidden = true
+function openDoc(
+  item,
+  name,
+  source = null,
+  sample = '',
+  edited = false,
+  link = null
+) {
   const view = readView(item.doc)
+  const ancestors =
+    link && resolveTargets(link, meta(item.doc).mapId, view.idx, view.graph)
+  $('toast').hidden = true
+  if (!link) clearLink(sample)
   doc = item.doc
   graphMode = view.graph
   idx = view.idx
   edges = view.edges
   configureView(graphMode)
   document.title = (meta(doc).title || label(doc.root)) + ' · 图迹'
-  selected = doc.root.data.uid
+  targets = new Set(link?.ids)
+  selected = link?.ids[0] ?? doc.root.data.uid
   focus = null
   returns = []
   collapsed = new Set(
@@ -151,6 +170,8 @@ function openDoc(item, name, source = null, sample = '', edited = false) {
           )
           .map(r => r.uid)
   )
+  ancestors?.forEach(id => collapsed.delete(id))
+  showTargets($('linkTargets'), targets, idx, navigate, exitTargets)
   history = [doc]
   position = 0
   saved = edited ? null : doc
@@ -158,12 +179,38 @@ function openDoc(item, name, source = null, sample = '', edited = false) {
   session = source
   bare = item.bare
   example = sample
+  $('mapLink').disabled = item.upgrade || !name
+  $('mapLink').title = $('mapLink').disabled
+    ? '请将完整 SMM 登记到本机 maps 后从网页入口打开'
+    : '为 ' + name + ' 生成整图或节点链接'
   $('search').value = ''
   $('hits').hidden = true
   draw()
   showInfo()
   status()
 }
+function exitTargets() {
+  targets.clear()
+  showTargets($('linkTargets'), targets, idx, navigate, exitTargets)
+  clearLink(example)
+  pick(doc.root.data.uid)
+}
+on('mapLink', async () => {
+  if (dirty()) return toast('当前有未保存修改，请先保存并打开已登记的导图')
+  const current = doc
+  await checkPublished(filename, current)
+  if (current !== doc || document.querySelector('dialog[open]')) return
+  mapLinkDialog({
+    file: filename,
+    mapId: meta(doc).mapId,
+    title: meta(doc).title || label(doc.root),
+    idx,
+    graph: graphMode,
+    selected,
+    targets,
+    toast
+  })
+})
 function commit(fn) {
   const next = clone(doc)
   const target = fn(next)
@@ -184,6 +231,8 @@ function step(delta) {
 function refresh() {
   idx = indexMap(doc)
   edges = connections(doc)
+  if (targets.size)
+    showTargets($('linkTargets'), targets, idx, navigate, exitTargets)
   if (!idx.has(selected)) selected = doc.root.data.uid
   if (focus && !idx.has(focus)) {
     focus = null
@@ -194,8 +243,9 @@ function refresh() {
   remember()
 }
 function paint() {
+  if (targets.size) updateTargets($('linkTargets'), selected)
   if (graphMode) {
-    $('stats').textContent = engine.highlight(selected)
+    $('stats').textContent = engine.highlight(selected, targets)
     for (const b of $('legend').children)
       b.classList.toggle('active', b.dataset.group === selected)
     $('graphHint').textContent =
@@ -212,6 +262,7 @@ function paint() {
     if (group?.isConnected) {
       group.dataset.uid = n.uid
       group.classList.toggle('chosen', selected === n.uid)
+      group.classList.toggle('wiki-target', targets.has(n.uid))
     }
     n.children?.forEach(mark)
   }
@@ -891,6 +942,10 @@ async function save(as = false, copy = false, legacy = false) {
       saved = snapshot
       filename = target.handle.name
       example = ''
+      $('mapLink').disabled = legacy
+      $('mapLink').title = '为 ' + filename + ' 生成整图或节点链接'
+      if (targets.size) exitTargets()
+      else clearLink()
       bare = false
       remember()
     }
@@ -945,7 +1000,7 @@ document.addEventListener('click', e => {
   if (!e.target.closest('#searchbox')) $('hits').hidden = true
 })
 document.addEventListener('keydown', e => {
-  if (document.querySelector('dialog[open]')) return
+  if (!doc || document.querySelector('dialog[open]')) return
   const key = e.key.toLowerCase()
   if (key === 'escape') {
     $('menu').hidden = true
@@ -978,10 +1033,10 @@ async function json(url) {
   if (!r.ok) throw Error('文件不可用，请检查 ' + url)
   return r.json()
 }
-async function sample(name) {
+async function sample(name, link = null) {
   if (!ready()) return
   const data = await json('/maps/' + encodeURIComponent(name))
-  openDoc(prepare(data), name, null, name)
+  openDoc(prepare(data), name, null, name, false, link)
 }
 on('candidate', async () => {
   const files = (await json('/maps')).filter(
@@ -1004,11 +1059,4 @@ function network(uid) {
   drawNetwork({ uid, idx, edges, navigate })
 }
 on('network', () => network(selected))
-const q = new URL(location.href).searchParams.get('map')
-safe(sample)(
-  q === 'route'
-    ? '02-route.smm'
-    : q && /^[\w-]+\.smm$/.test(q)
-    ? q
-    : '01-system.smm'
-)
+initialMap($('canvas'), sample)

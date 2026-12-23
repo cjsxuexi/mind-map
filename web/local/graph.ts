@@ -260,17 +260,21 @@ export function graph({
     move()
     annotate()
   }
-  function highlight(uid: string) {
+  function highlight(uid: string, targets: ReadonlySet<string>) {
     const selected = nodes.get(uid),
       group = groups.has(uid)
     const matches = (p: Point) => p === selected || (group && p.group === uid)
     for (const { p, g } of points) {
       const chosen = matches(p),
         near = selected?.neighbors.has(p)
+      g.classList.toggle('wiki-target', targets.has(p.uid))
       g.setAttribute('aria-pressed', String(chosen))
       g.classList.toggle('chosen', chosen)
       g.classList.toggle('near', !!near)
-      g.classList.toggle('dim', !!(selected || group) && !chosen && !near)
+      g.classList.toggle(
+        'dim',
+        !!(selected || group) && !chosen && !near && !targets.has(p.uid)
+      )
     }
     for (const {
       link: { a, b, edge },

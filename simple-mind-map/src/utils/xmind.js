@@ -66,9 +66,10 @@ export const getItemByName = (arr, name) => {
 
 // 解析旧版xmind数据，从一个数组中根据attributes.type找出该项
 export const getElementsByType = (arr, type) => {
-  return arr.find(el => {
-    return el.attributes.type === type
-  }).elements
+  const group = (arr || []).find(el => {
+    return el.attributes && el.attributes.type === type
+  })
+  return group ? group.elements || [] : []
 }
 
 // 解析xmind数据，将概要转换为smm支持的结构
@@ -95,46 +96,46 @@ export const addSummaryData = (selfList, childrenList, getText, range) => {
 }
 
 // 解析xmind数据时，解析其中的图片数据
-export const handleNodeImageFromXmind = async (
+export const handleNodeImageFromXmind = (
   node,
   newNode,
   promiseList,
   files
 ) => {
-  if (node.image && /\.(jpg|jpeg|png|gif|webp)$/.test(node.image.src)) {
-    // 处理异步逻辑
-    let resolve = null
-    const promise = new Promise(_resolve => {
-      resolve = _resolve
-    })
-    promiseList.push(promise)
-    try {
-      // 读取图片
-      const imageType = /\.([^.]+)$/.exec(node.image.src)[1]
+  if (node.image && /\.(jpg|jpeg|png|gif|webp)$/i.test(node.image.src)) {
+    const promise = (async () => {
+      const imageType = /\.([^.]+)$/.exec(node.image.src)[1].toLowerCase()
+      const imagePath = node.image.src.replace(/^xap:/, '').replace(/^\/+/, '')
+      const imageFile = files[imagePath] || files['/' + imagePath]
+      if (!imageFile) {
+        throw new Error('XMind image attachment missing: ' + imagePath)
+      }
       const imageBase64 =
-        `data:image/${imageType};base64,` +
-        (await files['resources/' + node.image.src.split('/')[1]].async(
-          'base64'
-        ))
+        `data:image/${imageType === 'jpg' ? 'jpeg' : imageType};base64,` +
+        (await imageFile.async('base64'))
       newNode.data.image = imageBase64
-      // 如果图片尺寸不存在
-      if (!node.image.width && !node.image.height) {
+      const width = Number(node.image.width)
+      const height = Number(node.image.height)
+      if (!(width > 0 && height > 0)) {
         const imageSize = await getImageSize(imageBase64)
+        if (!(imageSize.width > 0 && imageSize.height > 0)) {
+          throw new Error('XMind image cannot be decoded: ' + imagePath)
+        }
+        const scale = width > 0
+          ? width / imageSize.width
+          : height > 0 ? height / imageSize.height : 1
         newNode.data.imageSize = {
-          width: imageSize.width,
-          height: imageSize.height
+          width: imageSize.width * scale,
+          height: imageSize.height * scale
         }
       } else {
         newNode.data.imageSize = {
-          width: node.image.width,
-          height: node.image.height
+          width,
+          height
         }
       }
-      resolve()
-    } catch (error) {
-      console.log(error)
-      resolve()
-    }
+    })()
+    promiseList.push(promise)
   }
 }
 

@@ -1,0 +1,253 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createServer } from 'node:http'
+import { headings, serveWiki, wikiRequest } from './wiki-server.ts'
+import { readRef, locator } from './wiki-ref.ts'
+import { mapFiles } from './local-files.ts'
+import { prepare, pack, moveNode, indexMap } from './model.mjs'
+
+const ref = { repo: 'wiki', path: '甲 + A/记录.md', heading: '怎样 复现？' }
+const text =
+  '# 入口\n前一节\n## 怎样 复现？\n原文\n### 子节\n更多\n## 结束\n下一节'
+function fixture(t) {
+  const dir = fs.mkdtempSync(path.join(import.meta.dirname, '.wiki-test-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const write = (file, body) => {
+    const full = path.join(dir, file)
+    fs.mkdirSync(path.dirname(full), { recursive: true })
+    fs.writeFileSync(full, body)
+  }
+  const source = {
+    repo: ref.repo,
+    root: dir,
+    files: [ref.path],
+    vault: '测试 + 库'
+  }
+  write(ref.path, text)
+  return {
+    dir,
+    write,
+    source,
+    call: (action, target = ref) =>
+      wikiRequest([source], { action, ref: target })
+  }
+}
+
+test('indices omit YAML, HTML comments, nested quotes, indented and fenced code', () => {
+  const input = [
+    '---',
+    '# private',
+    '---',
+    '<!--',
+    '# ignored',
+    '-->',
+    '## 标题 ##',
+    '```js',
+    '## 标题',
+    '```',
+    '~~~',
+    '### 示例',
+    '~~~',
+    '',
+    '    # example',
+    '> # quote',
+    '',
+    '内容',
+    '----'
+  ].join('\n')
+  assert.deepEqual(headings(input), [
+    { heading: '标题', line: 7, level: 2 },
+    { heading: '内容', line: 18, level: 2 }
+  ])
+})
+
+test('same filename in two domains, section boundary, Chinese spaces and encoded URI', t => {
+  const { source, write, call } = fixture(t)
+  const other = '乙/记录.md'
+  source.files.push(other)
+  write(other, text.replace('原文', '其他正文'))
+  const index = call('index')
+  assert.equal(index.chapters.length, 8)
+  assert.doesNotMatch(JSON.stringify(index), /原文|其他正文|测试 \+ 库/)
+  const { html, line } = call('read')
+  assert.equal(line, 3)
+  assert.match(html, /原文[\s\S]*更多/)
+  assert.doesNotMatch(html, /前一节|下一节|其他正文/)
+  assert.match(call('read', { ...ref, path: other }).html, /其他正文/)
+  assert.deepEqual(call('check'), { line: 3 })
+  const { uri } = call('obsidian')
+  assert.match(uri, /%20%2B%20/)
+  const url = new URL(uri)
+  assert.equal(url.searchParams.get('vault'), source.vault)
+  assert.equal(url.searchParams.get('file'), ref.path + '#' + ref.heading)
+  assert.equal(locator(ref), '[[甲 + A/记录.md#怎样 复现？]]')
+  delete source.vault
+  assert.throws(() => call('obsidian'), /未配置 Obsidian/)
+  assert.throws(() => wikiRequest(undefined, { action: 'read', ref }), /未配置/)
+})
+
+test('check again on click, block duplicate and renamed titles, missing files and revoked access', t => {
+  const { call, write, source, dir } = fixture(t)
+  assert.equal(call('index').problems.length, 0)
+  write(ref.path, text + '\n### ' + ref.heading)
+  assert.equal(call('index').chapters.filter(c => c.duplicate).length, 2)
+  for (const action of ['check', 'read', 'obsidian'])
+    assert.throws(() => call(action), /重复标题/)
+  write(ref.path, text.replace(ref.heading, ref.heading + '1'))
+  assert.throws(() => call('read'), /章节不存在/)
+  fs.renameSync(path.join(dir, ref.path), path.join(dir, 'renamed.md'))
+  assert.throws(() => call('read'), /文件不存在/)
+  source.files = []
+  assert.throws(() => call('read'), /未授权/)
+  assert.deepEqual(call('index'), { chapters: [], problems: [] })
+})
+
+test('do not disclose content or absolute paths on denied file read', t => {
+  const { call, dir } = fixture(t)
+  t.mock.method(fs, 'readFileSync', () => {
+    throw Object.assign(Error(dir + ' 原文'), { code: 'EACCES' })
+  })
+  const index = call('index')
+  assert.deepEqual(index.chapters, [])
+  assert.match(index.problems[0], /访问权限/)
+  assert.doesNotMatch(index.problems[0], /原文|wiki-test/)
+  assert.throws(() => call('read'), /访问权限/)
+  assert.throws(() => call('obsidian'), /访问权限/)
+})
+
+test('reject traversal, ADS, arbitrary hosts, links outside root and unspecified revisions', t => {
+  const { source, call, dir, write } = fixture(t)
+  for (const path of [
+    'D:/file.md',
+    '/path.md',
+    '..\\file.md',
+    '../file.md',
+    'file:secret.md',
+    '.git/file.md',
+    'x.md/y.txt',
+    'a#b.md',
+    'NUL.md'
+  ])
+    assert.throws(() => readRef({ ...ref, path }))
+  assert.throws(() => call('read', { ...ref, repo: 'unknown' }), /未配置/)
+  assert.throws(() => call('read', { ...ref, version: 'missing' }), /指定版本/)
+  assert.throws(() => call('read', { ...ref, version: '' }))
+  write('hidden.md', '## 标题')
+  const sub = path.join(dir, 'allowed')
+  fs.mkdirSync(sub)
+  fs.symlinkSync(dir, path.join(sub, 'redirect'), 'junction')
+  source.root = sub
+  source.files = ['redirect/hidden.md']
+  assert.throws(
+    () => call('read', { ...ref, path: source.files[0], heading: '标题' }),
+    /重定向/
+  )
+})
+
+test('named review versions have independent roots and cannot fall back to current', t => {
+  const { source } = fixture(t)
+  const snapshot = fixture(t)
+  snapshot.write(ref.path, text.replace('原文', '旧版本'))
+  snapshot.source.version = 'review1'
+  const pinned = { ...ref, version: 'review1' }
+  const result = wikiRequest([source, snapshot.source], {
+    action: 'read',
+    ref: pinned
+  })
+  assert.match(result.html, /旧版本/)
+  assert.match(locator(pinned), /^wiki@review1 /)
+  assert.throws(
+    () => wikiRequest([source, source], { action: 'index' }),
+    /多个根目录/
+  )
+})
+
+test('move and reopen after changing local root preserve references, URLs, UID, notes and attachments', t => {
+  const a = fixture(t),
+    b = fixture(t)
+  const data = {
+    uid: 'x',
+    text: 'x',
+    note: '备注',
+    image: 'img',
+    hyperlink: 'https://example.org',
+    wikiRefs: [
+      { ...ref, extra: true },
+      { ...ref, heading: '子节' }
+    ]
+  }
+  const root = {
+    data: { uid: 'root', imgMap: { img: 'bytes' } },
+    children: [{ data }, { data: { uid: 'new' } }]
+  }
+  const { doc } = prepare({ root })
+  moveNode(doc, 'x', 'new')
+  const reopened = prepare(JSON.parse(JSON.stringify(pack(doc)))).doc
+  const item = indexMap(reopened).get('x')
+  assert.deepEqual(item.node.data, data)
+  assert.equal(item.parent.data.uid, 'new')
+  assert.equal(reopened.root.data.imgMap.img, 'bytes')
+  for (const target of data.wikiRefs)
+    assert.deepEqual(a.call('read', target), b.call('read', target))
+  assert.ok(!JSON.stringify(reopened).includes('wiki-test-'))
+})
+
+test('rendered text has no active HTML, external links or embedded images', t => {
+  const { call, write } = fixture(t)
+  write(
+    ref.path,
+    text +
+      '\n## 安全\n<script>bad()</script>\n\n[外链](https://example.org) ![图](https://example.org/p)'
+  )
+  const { html } = call('read', { ...ref, heading: '安全' })
+  assert.doesNotMatch(html, /<script|<a |<img|https:\/\//)
+  assert.match(html, /外链/)
+})
+
+test('only configured SMM aliases and candidate names appear in the map list', t => {
+  const { dir, write } = fixture(t)
+  const file = path.join(dir, 'domain', 'file.smm')
+  write('.run/maps/01-system.smm', 'stale')
+  write('.run/maps/candidate.smm', 'candidate')
+  write('.run/maps/ignore.md', 'hidden')
+  write('.run/local.json', JSON.stringify({ maps: { '01-system.smm': file } }))
+  const maps = mapFiles(dir)
+  assert.equal(maps.get('01-system.smm'), file)
+  assert.equal(maps.size, 2)
+  assert.ok(maps.has('candidate.smm'))
+})
+
+test('only same-origin POST can read authorized chapters and config changes apply immediately', async t => {
+  const { source, write, dir } = fixture(t)
+  write('.run/local.json', JSON.stringify({ wiki: [source] }))
+  const server = createServer((req, res) => serveWiki(dir, req, res))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const url = 'http://127.0.0.1:' + server.address().port
+  const options = {
+    method: 'POST',
+    headers: {
+      Origin: url,
+      'Content-Type': 'application/json',
+      'X-Mind-Map': 'wiki'
+    },
+    body: JSON.stringify({ action: 'read', ref })
+  }
+  assert.equal((await fetch(url)).status, 403)
+  assert.equal(
+    (
+      await fetch(url, {
+        ...options,
+        headers: { ...options.headers, Origin: 'https://example.org' }
+      })
+    ).status,
+    403
+  )
+  assert.match(await (await fetch(url, options)).text(), /原文/)
+  write('.run/local.json', '{}')
+  const failed = await fetch(url, options)
+  assert.equal(failed.status, 400)
+  assert.doesNotMatch(await failed.text(), /原文|wiki-test-/)
+})

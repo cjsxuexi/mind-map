@@ -2,6 +2,7 @@ import MindMap from '../../simple-mind-map/index.js'
 import { graph } from './graph.ts'
 import { readView, configureView, memberHeading } from './view.ts'
 import { icons } from './icons.js'
+import { showWiki } from './wiki-panel.ts'
 import {
   prepare,
   project,
@@ -563,20 +564,12 @@ function showInfo() {
   $('title').textContent = label(node)
   $('uid').textContent = selected
   $('note').textContent = d.note || '暂无备注'
-  $('refs').replaceChildren()
-  for (const ref of d.wikiRefs || []) {
-    const address = ref.path + '#' + ref.heading
-    const b = button(
-      ref.heading,
-      async () => {
-        await navigator.clipboard.writeText('[[' + address + ']]')
-        toast('已复制 Wiki 章节双链')
-      },
-      'book'
-    )
-    b.title = '复制章节链接 · ' + address
-    $('refs').append(b)
-  }
+  showWiki($('refs'), d.wikiRefs, !!focus, toast, refs => {
+    if (focus || idx.get(selected)?.node.data !== d) return
+    commit(next => {
+      indexMap(next).get(selected).node.data.wikiRefs = refs
+    })
+  })
   const url = imageUrl(doc, d)
   $('thumb').hidden = !url
   $('remove').hidden = !d.image

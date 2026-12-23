@@ -11,7 +11,9 @@ const paths = [
   path.resolve(__dirname, '../node_modules'),
   ...(process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean),
   path.resolve(__dirname, '../../../mind-map/simple-mind-map/node_modules'),
-  path.resolve(__dirname, '../../../mind-map/web/node_modules')
+  path.resolve(__dirname, '../../../mind-map/web/node_modules'),
+  path.resolve(__dirname, '../../../../mind-map/simple-mind-map/node_modules'),
+  path.resolve(__dirname, '../../../../mind-map/web/node_modules')
 ]
 fs.mkdirSync(path.join(__dirname, '.run', 'maps'), { recursive: true })
 const original = fs.readFileSync(
@@ -28,7 +30,8 @@ fs.writeFileSync(
 require(require.resolve('esbuild', {
   paths: [
     path.resolve(__dirname, '..'),
-    path.resolve(__dirname, '../../../mind-map/web')
+    path.resolve(__dirname, '../../../mind-map/web'),
+    path.resolve(__dirname, '../../../../mind-map/web')
   ]
 })).buildSync({
   absWorkingDir: __dirname,

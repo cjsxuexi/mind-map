@@ -120,7 +120,6 @@
 .graph-mode #relations {
   order: 1;
 }
-.graph-mode #refs,
 .graph-mode #media {
   order: 2;
 }
@@ -558,20 +557,122 @@ h3 {
   white-space: pre-wrap;
 }
 #refs {
-  margin-top: 10px;
+  margin-top: 12px;
+}
+.wiki-header,
+.wiki-actions {
+  display: flex;
+  align-items: center;
+}
+.wiki-header {
+  justify-content: space-between;
+}
+#refs .wiki-header h3 {
+  margin: 0;
 }
 #refs button {
   color: #256d86;
-  background: #f1f7fa;
   white-space: normal;
   text-align: left;
   font-size: 12px;
-  padding: 8px 11px;
+  min-height: 26px;
+  padding: 3px 6px;
+}
+#refs .wiki-open {
+  font-weight: 600;
   justify-content: flex-start;
   width: 100%;
+  font-size: 13px;
+}
+#refs button:hover {
+  background: #dfeef3;
 }
 #refs svg {
   flex: none;
+}
+.wiki-card {
+  background: #f1f7fa;
+  padding: 5px;
+  margin: 4px 0 7px;
+  border-radius: 8px;
+}
+.wiki-card small {
+  display: block;
+  margin: 0 6px 3px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.wiki-actions button[title^='移除'] {
+  margin-left: auto;
+}
+.wiki-dialog {
+  width: min(90vw, 820px);
+  max-height: 85dvh;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  padding-top: 0;
+}
+.wiki-dialog .dialog-head {
+  position: sticky;
+  top: 0;
+  padding: 14px 0;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.wiki-dialog small {
+  color: var(--muted);
+}
+.wiki-message:not(:empty) {
+  padding: 8px 0;
+}
+.wiki-dialog article {
+  line-height: 1.85;
+  font-size: 15px;
+}
+.wiki-dialog article > :first-child {
+  font-size: 22px;
+  color: var(--green);
+  margin: 12px 0;
+}
+.wiki-dialog article h3 {
+  font-size: 17px;
+}
+.wiki-dialog pre,
+.wiki-dialog table {
+  display: block;
+  overflow: auto;
+  font-size: 13px;
+  border-collapse: collapse;
+}
+.wiki-dialog pre {
+  padding: 16px;
+  border-radius: 8px;
+  background: #f3f7fa;
+}
+.wiki-dialog td,
+.wiki-dialog th {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+}
+.wiki-picker {
+  width: min(90vw, 620px);
+}
+.wiki-results {
+  margin-top: 10px;
+  max-height: 52dvh;
+  overflow: auto;
+}
+.wiki-results button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  gap: 2px;
+  padding: 9px;
+  border-bottom: 1px solid var(--line);
 }
 #media {
   margin: 12px 0;

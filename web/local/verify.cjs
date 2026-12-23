@@ -1,11 +1,17 @@
-// Run against the local test instance with both SMM examples in .run/maps.
+// Run against the local test instance with both configured SMM examples.
 const { chromium } = require(require.resolve('playwright', {
-  paths: [__dirname, __dirname + '/../../../mind-map/web']
+  paths: [
+    __dirname,
+    __dirname + '/../../../mind-map/web',
+    __dirname + '/../../../../mind-map/web'
+  ]
 }))
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const base = 'http://127.0.0.1:' + (process.env.MAP_PORT || '18088')
-const read = name => JSON.parse(fs.readFileSync('.run/maps/' + name, 'utf8'))
+const { config, mapFiles } = require('./local-files.ts')
+const read = name =>
+  JSON.parse(fs.readFileSync(mapFiles(__dirname).get(name), 'utf8'))
 const thousand = () => {
   let i = 0
   function branch(remaining) {
@@ -310,6 +316,91 @@ const thousand = () => {
     await wait()
     assert.match(await $('#crumb').innerText(), /两版一致？$/)
     assert.equal(await $('#state').innerText(), '本机示例')
+    if (config(__dirname).wiki?.length) {
+      const route = read('02-route.smm')
+      const { indexMap } = await import('./model.mjs')
+      const data = indexMap(route).get('route-H').node.data
+      data.hyperlink = 'https://example.org/ordinary'
+      data.wikiRefs[0].extra = 'keep'
+      const second = system.root.data.wikiRefs[0]
+      await open(route)
+      await node('route-H').click()
+      await click('.wiki-header button')
+      await $('.wiki-results button').first().waitFor()
+      await $('.wiki-picker input').fill(second.heading)
+      await shot('wiki-picker')
+      await $('.wiki-results button')
+        .filter({ hasText: second.heading })
+        .click()
+      await $('.wiki-card').nth(1).waitFor()
+      await click('#move')
+      await $('#target').selectOption('route-B')
+      await click('#apply')
+      await page.evaluate(async () => {
+        const dir = await navigator.storage.getDirectory()
+        const handle = await dir.getFileHandle('wiki.smm', { create: true })
+        window.showSaveFilePicker = async () => handle
+        window.showOpenFilePicker = async () => [handle]
+        window.wikiDisk = async () =>
+          JSON.parse(await (await handle.getFile()).text())
+      })
+      await click('#save')
+      await page.waitForFunction(() =>
+        document.querySelector('#state').innerText.includes('已保存')
+      )
+      const disk = await page.evaluate(() => window.wikiDisk())
+      const saved = indexMap(disk).get('route-H')
+      assert.equal(saved.parent.data.uid, 'route-B')
+      assert.deepEqual(saved.node.data.wikiRefs, [...data.wikiRefs, second])
+      assert.equal(saved.node.data.hyperlink, data.hyperlink)
+      await click('#open')
+      await node('route-H').click()
+      await wait()
+      await shot('wiki-pair')
+      for (const [i, ref] of saved.node.data.wikiRefs.entries()) {
+        await $('.wiki-open').nth(i).click()
+        await $('.wiki-dialog article').waitFor()
+        assert.equal(
+          await $('.wiki-dialog article > :first-child').innerText(),
+          ref.heading
+        )
+        assert.ok(
+          (await $('.wiki-dialog small').innerText()).includes(ref.path)
+        )
+        assert.equal(
+          await $('.wiki-dialog article a, .wiki-dialog article img').count(),
+          0
+        )
+        await page.keyboard.press('Escape')
+      }
+      await $('.wiki-actions button[title^="移除"]').last().click()
+      assert.equal(await $('.wiki-card').count(), 1)
+      await click('#undo')
+      assert.equal(await $('.wiki-card').count(), 2)
+      await page.route('**/wiki', r => r.abort())
+      await $('.wiki-open').first().click()
+      await $('.wiki-message').filter({ hasText: '离线' }).waitFor()
+      assert.equal(await $('.wiki-dialog article').count(), 0)
+      await page.keyboard.press('Escape')
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          value: {
+            writeText: async text => {
+              window.copied = text
+            }
+          }
+        })
+      })
+      await $('.wiki-actions button[title^="复制"]').last().click()
+      assert.equal(
+        await page.evaluate(() => window.copied),
+        '[[' + second.path + '#' + second.heading + ']]'
+      )
+      await page.unroute('**/wiki')
+      console.log(
+        'Wiki search, two exact sections, move, save/reopen, remove/undo and offline copy OK'
+      )
+    }
     const literal = read('01-system.smm')
     literal.root.data.mmMeta.edges[0].label = '<b>literal</b>'
     literal.root.data.mmMeta.edges[1].label = '   '

@@ -1,6 +1,8 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
+const { mapFiles } = require('./local-files.ts')
+const { serveWiki } = require('./wiki-server.ts')
 const log = message =>
   fs.appendFileSync(
     path.join(__dirname, '.run/web.log'),
@@ -12,7 +14,6 @@ process.on('uncaughtExceptionMonitor', error =>
 process.on('exit', code => log('exit ' + code))
 const host = '127.0.0.1'
 const port = Number(process.env.MAP_PORT || 18088)
-const maps = path.resolve(__dirname, '.run/maps')
 const assets = path.resolve(__dirname, '../../dist')
 const routes = {
   '/': 'index.html',
@@ -33,22 +34,13 @@ const types = {
   '.png': 'image/png',
   '.smm': 'application/json'
 }
-const entries = () =>
-  fs
-    .readdirSync(maps, { withFileTypes: true })
-    .filter(e => e.isFile() && e.name.endsWith('.smm'))
-    .map(e => e.name)
-    .sort()
 const server = http.createServer((req, res) => {
   const end = (code, body) => {
     res.statusCode = code
     res.end(body)
   }
   try {
-    if (
-      ![host + ':' + port, 'localhost:' + port].includes(req.headers.host) ||
-      !['GET', 'HEAD'].includes(req.method)
-    )
+    if (![host + ':' + port, 'localhost:' + port].includes(req.headers.host))
       return end(403)
     const raw = decodeURIComponent(new URL(req.url, 'http://' + host).pathname)
     res.setHeader('Cache-Control', 'no-store')
@@ -60,6 +52,8 @@ const server = http.createServer((req, res) => {
         (raw === '/editor/' ? " 'unsafe-inline'" : '') +
         "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     )
+    if (raw === '/wiki') return serveWiki(__dirname, req, res)
+    if (!['GET', 'HEAD'].includes(req.method)) return end(403)
     if (raw === '/health') {
       res.setHeader('Content-Type', 'application/json')
       return end(
@@ -72,13 +66,13 @@ const server = http.createServer((req, res) => {
     }
     if (raw === '/maps') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
-      return end(200, JSON.stringify(entries()))
+      return end(200, JSON.stringify([...mapFiles(__dirname).keys()].sort()))
     }
     let file = Object.hasOwn(routes, raw)
       ? path.resolve(__dirname, routes[raw])
       : null
-    if (raw.startsWith('/maps/') && entries().includes(raw.slice(6)))
-      file = path.join(maps, raw.slice(6))
+    if (raw.startsWith('/maps/'))
+      file = mapFiles(__dirname).get(raw.slice(6))
     if (/^\/editor\/dist\/[\w./-]+$/.test(raw)) {
       const target = path.resolve(assets, raw.slice(13))
       if (target.startsWith(assets + path.sep)) file = target

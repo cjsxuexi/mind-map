@@ -1,6 +1,15 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
+const log = message =>
+  fs.appendFileSync(
+    path.join(__dirname, '.run/web.log'),
+    new Date().toISOString() + ' node ' + process.pid + ' ' + message + '\n'
+  )
+process.on('uncaughtExceptionMonitor', error =>
+  log(error.stack || String(error))
+)
+process.on('exit', code => log('exit ' + code))
 const host = '127.0.0.1'
 const port = Number(process.env.MAP_PORT || 18088)
 const maps = path.resolve(__dirname, '.run/maps')
@@ -51,6 +60,16 @@ const server = http.createServer((req, res) => {
         (raw === '/editor/' ? " 'unsafe-inline'" : '') +
         "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     )
+    if (raw === '/health') {
+      res.setHeader('Content-Type', 'application/json')
+      return end(
+        200,
+        JSON.stringify({
+          pid: process.pid,
+          uptime: Math.floor(process.uptime())
+        })
+      )
+    }
     if (raw === '/maps') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
       return end(200, JSON.stringify(entries()))
@@ -79,5 +98,5 @@ const server = http.createServer((req, res) => {
 })
 server.listen(port, host, () => {
   fs.writeFileSync(path.join(__dirname, '.run', 'pid.txt'), String(process.pid))
-  console.log(new Date().toISOString(), process.pid, host, port)
+  log('listening ' + host + ':' + port)
 })

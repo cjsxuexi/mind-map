@@ -1,4 +1,5 @@
 import MindMap from '../../simple-mind-map/index.js'
+import { graph } from './graph.js'
 import { icons } from './icons.js'
 import {
   prepare,
@@ -49,8 +50,12 @@ function toast(message) {
 const mobile = () => innerWidth <= 760
 const sidebar = document.querySelector('aside')
 sidebar.hidden = mobile()
+window.matchMedia('(max-width: 760px)').addEventListener('change', e => {
+  if (graphMode) sidebar.hidden = e.matches
+})
 const draftKey = 'map-local-draft-v1'
-let doc,
+let graphMode,
+  doc,
   idx,
   edges,
   engine,
@@ -78,7 +83,19 @@ function ready() {
   }
   return !doc || !dirty() || confirm('有尚未保存的改动。放弃改动并打开其他图？')
 }
+function hasGraph() {
+  return (
+    meta(doc).groups > 0 &&
+    doc.root.data.role === 'overview' &&
+    !doc.root.data.freeNodeTrees?.length
+  )
+}
 function status() {
+  $('views').hidden = !hasGraph()
+  $('asGraph').setAttribute('aria-pressed', String(graphMode))
+  $('asTree').setAttribute('aria-pressed', String(!graphMode))
+  for (const id of ['level', 'focus', 'isolate']) $(id).hidden = graphMode
+  $('resetGraph').hidden = !graphMode || selected === doc.root.data.uid
   $('undo').disabled = position <= 0
   $('redo').disabled = position >= history.length - 1
   $('save').disabled = saving
@@ -123,6 +140,7 @@ function remember() {
 function openDoc(item, name, source = null, sample = '', edited = false) {
   $('toast').hidden = true
   doc = item.doc
+  graphMode = hasGraph()
   idx = indexMap(doc)
   edges = connections(doc)
   document.title = (meta(doc).title || label(doc.root)) + ' · 图迹'
@@ -180,6 +198,16 @@ function refresh() {
   remember()
 }
 function paint() {
+  if (graphMode) {
+    $('stats').textContent = engine.highlight(selected)
+    for (const b of $('legend').children)
+      b.classList.toggle('active', b.dataset.group === selected)
+    $('graphHint').textContent =
+      selected === doc.root.data.uid
+        ? '点选节点查看上下游 · 拖动调整位置'
+        : '点击空白处或按 Esc 显示全部'
+    return
+  }
   let count = 0
   function mark(n) {
     if (!n) return
@@ -201,6 +229,39 @@ function draw(previous = null) {
   const serial = ++version
   engine?.destroy()
   $('canvas').replaceChildren()
+  $('legend').replaceChildren()
+  $('legend').hidden = !graphMode
+  sidebar.classList.toggle('graph-mode', graphMode)
+  if (graphMode) {
+    const root = doc.root.data.uid
+    engine = graph({
+      canvas: $('canvas'),
+      idx,
+      edges,
+      root,
+      choose: id => pick(id, id !== root),
+      edit: id => {
+        pick(id, true)
+        editNode()
+      },
+      scaleChanged: s => {
+        $('scale').textContent = Math.round(s * 100) + '%'
+      }
+    })
+    for (const [id] of engine.groups) {
+      const b = button(label(idx.get(id).node), () =>
+        pick(selected === id ? root : id, true)
+      )
+      b.dataset.group = id
+      b.style.setProperty('--dot', engine.color(id))
+      $('legend').append(b)
+    }
+    const hint = el('span')
+    hint.id = 'graphHint'
+    $('legend').append(hint)
+    paint()
+    return
+  }
   const layout = focus ? 'logicalStructure' : doc.layout
   const config = doc.theme?.config || {}
   // Only allow numeric presentation options from imported files.
@@ -320,6 +381,18 @@ function draw(previous = null) {
     )
   })
 }
+function switchView(value) {
+  if (value === graphMode) return
+  graphMode = value
+  returns = []
+  focus = null
+  draw()
+  showInfo()
+  status()
+}
+on('asTree', () => switchView(false))
+on('asGraph', () => switchView(true))
+on('resetGraph', () => pick(doc.root.data.uid))
 function snapshot() {
   return {
     focus,
@@ -338,6 +411,11 @@ function pick(id, open = false) {
 function navigate(id) {
   let row = idx.get(id)
   if (!row) return toast('未找到该节点')
+  if (graphMode) {
+    pick(id, true)
+    engine.reveal(id)
+    return
+  }
   returns.push(snapshot())
   if (focus && !indexMap({ root: idx.get(focus).node }).has(id)) focus = null
   while (row.parent) {
@@ -462,13 +540,24 @@ function tab(all) {
   sidebar.scrollTop = 0
 }
 function chip(id) {
-  return button(idx.has(id) ? label(idx.get(id).node) : id, () => navigate(id))
+  const b = button(idx.has(id) ? label(idx.get(id).node) : id, () =>
+    navigate(id)
+  )
+  if (graphMode) {
+    b.className = 'with-dot'
+    b.style.setProperty(
+      '--dot',
+      engine.color(engine.nodes.get(id)?.group || id)
+    )
+  }
+  return b
 }
 function relation(e, id) {
   const div = el('div', null, 'rel'),
     out = e.from === id
   const mark = e.kind === '<-->' ? '↔' : e.kind === '-.->' ? '⇢' : '→'
   if (id) {
+    div.title = mark === '↔' ? '双向' : out ? '从当前节点发出' : '指向当前节点'
     div.append(
       el(
         'span',
@@ -525,11 +614,24 @@ function showInfo() {
   list.replaceChildren()
   const adjacent = edges.filter(e => e.from === selected || e.to === selected)
   if (adjacent.length) {
-    list.append(
-      el('h3', '上下游 · ' + adjacent.length),
-      button('查看链路图', () => network(selected), 'branch')
-    )
+    const chain = button('查看链路图', () => network(selected), 'branch')
+    if (graphMode && engine.nodes.has(selected)) {
+      const title = el('div', null, 'rel-title')
+      title.append(
+        el(
+          'h3',
+          '相邻节点 · ' +
+            engine.nodes.get(selected).neighbors.size +
+            '　关系 · ' +
+            adjacent.length
+        ),
+        chain
+      )
+      list.append(title)
+    } else list.append(el('h3', '上下游 · ' + adjacent.length), chain)
     adjacent.forEach(e => list.append(relation(e, selected)))
+  } else if (graphMode && engine.nodes.has(selected)) {
+    list.append(el('h3', '原图未标注关联关系'))
   } else if (node.children?.length) {
     list.append(el('h3', '下级分支 · ' + node.children.length))
     for (const c of node.children) {
@@ -872,6 +974,8 @@ document.addEventListener('keydown', e => {
     $('menu').hidden = true
     $('hits').hidden = true
     $('search').blur()
+    if (graphMode && !e.target.matches('input,textarea,select'))
+      pick(doc.root.data.uid)
     if (mobile()) sidebar.hidden = true
   }
   if (e.target.matches('input,textarea,select')) return

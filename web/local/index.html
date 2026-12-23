@@ -53,6 +53,11 @@
             <div id="hits" class="panel" hidden></div>
           </div>
           <div class="divider"></div>
+          <div id="views" hidden>
+            <button id="asGraph" aria-pressed="true">关系图</button>
+            <button id="asTree" aria-pressed="false">导图</button>
+          </div>
+          <button id="resetGraph" hidden>显示全部</button>
           <button id="back" data-icon="back" hidden>返回</button>
           <select id="level" title="显示层级"
             ><option value="">层级</option
@@ -69,6 +74,7 @@
           <div class="divider"></div>
           <button id="sidebar" data-icon="side" title="节点详情"></button>
         </div>
+        <div id="legend" hidden></div>
         <div id="canvas"></div>
         <div id="hud">
           <div class="stats"><i></i><span id="stats"></span></div>

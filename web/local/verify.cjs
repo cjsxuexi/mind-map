@@ -53,6 +53,134 @@ const thousand = () => {
     }
     await page.goto(base)
     await node('system-gw').waitFor()
+    const system = read('01-system.smm')
+    const links = system.root.data.mmMeta.edges
+    const ids = system.root.children.flatMap(g =>
+      g.children.map(n => n.data.uid)
+    )
+    assert.equal(await count(), 23)
+    assert.equal(await $('#legend button').count(), 7)
+    assert.equal(await $('.wire').count(), 26)
+    assert.equal(await $('.wire[marker-start]').count(), 2)
+    assert.equal(await $('.wire[stroke-dasharray]').count(), 2)
+    const parallel = await $(
+      '.wire[data-from="system-gw"][data-to="system-dev"]'
+    ).evaluateAll(els => els.map(e => e.getAttribute('d')))
+    assert.equal(new Set(parallel).size, 2)
+    const checkLayout = async () => {
+      const issues = await $('#canvas').evaluate(canvas => {
+        const problems = [],
+          box = canvas.getBoundingClientRect()
+        const items = Array.from(
+          canvas.querySelectorAll('.point text,.point .dot'),
+          el => el.getBoundingClientRect()
+        )
+        for (const [i, a] of items.entries()) {
+          if (
+            a.left < box.left ||
+            a.right > box.right ||
+            a.top < box.top ||
+            a.bottom > box.bottom
+          )
+            problems.push(['clip', i])
+          for (const [j, b] of items.slice(0, i).entries()) {
+            if (
+              a.left < b.right &&
+              a.right > b.left &&
+              a.top < b.bottom &&
+              a.bottom > b.top
+            )
+              problems.push(['overlap', i, j])
+          }
+        }
+        return problems
+      })
+      assert.deepEqual(issues, [])
+    }
+    await checkLayout()
+    await shot('full')
+    for (const id of ids) {
+      const related = links.filter(e => e.from === id || e.to === id)
+      const neighbors = new Set(
+        related.map(e => (e.from === id ? e.to : e.from))
+      )
+      await node(id)
+        .locator('.dot')
+        .click()
+      assert.equal(await $('#uid').innerText(), id)
+      assert.equal(await $('.point.chosen').getAttribute('data-uid'), id)
+      assert.deepEqual(
+        new Set(
+          await $('.point.near').evaluateAll(els => els.map(e => e.dataset.uid))
+        ),
+        neighbors
+      )
+      assert.equal(await $('.point.dim').count(), 22 - neighbors.size)
+      assert.equal(await $('#relations .rel').count(), related.length)
+      const seen = await $('.wire.lit').evaluateAll(els =>
+        els.map(e => e.dataset.from + '>' + e.dataset.to)
+      )
+      assert.deepEqual(
+        seen.sort(),
+        related.map(e => e.from + '>' + e.to).sort()
+      )
+    }
+    await $('#search').fill('system-gw')
+    await $('#search').press('Enter')
+    await wait()
+    await shot('gw')
+    assert.match(await $('#relations').innerText(), /StripPrefix=2/)
+    await $('#relations .rel button')
+      .filter({ hasText: 'port-device' })
+      .first()
+      .click()
+    assert.equal(
+      await $('.point.chosen').getAttribute('data-uid'),
+      'system-dev'
+    )
+    await $('#canvas').click({ position: { x: 10, y: 10 } })
+    assert.equal(await $('.dim').count(), 0)
+    await click('#legend button[data-group="system-FE"]')
+    assert.equal(await $('.point.chosen').count(), 2)
+    await page.keyboard.press('Escape')
+    assert.equal(await $('.point.chosen').count(), 0)
+    await node('system-veh').press('Enter')
+    assert.equal(await $('.wire.lit[marker-start]').count(), 1)
+    await click('#resetGraph')
+    const g = node('system-gw')
+    const rect = await g.locator('.dot').boundingBox()
+    const before = await g.getAttribute('transform')
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(rect.x + 80, rect.y + 60, { steps: 4 })
+    await page.mouse.up()
+    assert.notEqual(await g.getAttribute('transform'), before)
+    const scale = await $('#scale').innerText()
+    await click('#plus')
+    assert.notEqual(await $('#scale').innerText(), scale)
+    await click('#fit')
+    assert.equal(await g.getAttribute('transform'), before)
+    assert.equal(await $('#state').innerText(), '本机示例')
+    for (const [width, height] of [
+      [1920, 1080],
+      [390, 844],
+      [1366, 768]
+    ]) {
+      await page.setViewportSize({ width, height })
+      await wait()
+      await checkLayout()
+    }
+    await click('#asTree')
+    await node('system-CLOUD').waitFor()
+    await click('#asGraph')
+    await node('system-gw')
+      .locator('.dot')
+      .waitFor()
+    await click('#asTree')
+    await node('system-CLOUD').waitFor()
+    console.log(
+      'All 23 graph nodes, links, highlighting, details, navigation, drag, zoom and layout OK'
+    )
     assert.equal(await count(), 31)
     await shot('sys')
     await click('#network')
@@ -97,6 +225,8 @@ const thousand = () => {
     await click('#samples button:nth-child(2)')
     await node('route-H').waitFor()
     await wait()
+    assert.equal(await $('#views').isVisible(), false)
+    assert.equal(await $('.topology').count(), 0)
     await shot('route')
     assert.equal(await count(), 14)
     await node('route-H').click()
@@ -118,7 +248,9 @@ const thousand = () => {
       .click()
     await wait()
     assert.equal(await $('#uid').innerText(), b)
-    await node(b).dblclick()
+    await node(b)
+      .locator('.dot')
+      .dblclick()
     await $('#name').fill('B 的超时')
     await $('#memo').fill('仅修改 B\n原始证据')
     await click('#apply')
@@ -143,11 +275,15 @@ const thousand = () => {
     await addImg(img)
     await click('#thumb')
     await page.keyboard.press('Escape')
-    await node(a).click()
+    await node(a)
+      .locator('.dot')
+      .click()
     await addImg(img)
     await click('#remove')
     await wait()
-    await node(b).click()
+    await node(b)
+      .locator('.dot')
+      .click()
     await addImg(Buffer.from('bad data'))
     assert.match(await $('#toast').innerText(), /损坏/)
     await click('#move')
@@ -187,7 +323,9 @@ const thousand = () => {
     )
     await click('#open')
     await wait()
-    await node(b).click()
+    await node(b)
+      .locator('.dot')
+      .click()
     assert.match(await $('#note').innerText(), /仅修改 B/)
     assert.equal(await $('#thumb').isVisible(), true)
     await page.evaluate(() => window.change())

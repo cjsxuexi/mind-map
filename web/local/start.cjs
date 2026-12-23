@@ -1,16 +1,15 @@
-const fs = require('node:fs'),
-  path = require('node:path'),
-  cp = require('node:child_process')
-const log = fs.openSync(path.join(__dirname, '.run', 'web.log'), 'a')
-const child = cp.spawn(process.execPath, [path.join(__dirname, 'serve.cjs')], {
-  cwd: __dirname,
-  detached: true,
-  windowsHide: true,
-  stdio: ['ignore', log, log],
-  env: {
-    SystemRoot: process.env.SystemRoot,
-    MAP_PORT: process.env.MAP_PORT || '18088'
-  }
-})
-console.log('Web PID', child.pid)
-child.unref()
+const { execFileSync } = require('node:child_process')
+const path = require('node:path')
+execFileSync(
+  'powershell.exe',
+  [
+    '-NoProfile',
+    '-NonInteractive',
+    '-File',
+    path.join(__dirname, 'manage.ps1'),
+    'Start',
+    '-Port',
+    process.env.MAP_PORT || '18088'
+  ],
+  { windowsHide: true, stdio: 'inherit' }
+)

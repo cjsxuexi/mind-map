@@ -7,6 +7,7 @@ import {
   getRoot,
   getItemByName,
   getElementsByType,
+  getOldXmindNote,
   addSummaryData,
   handleNodeImageFromXmind,
   handleNodeImageToXmind,
@@ -27,8 +28,12 @@ const parseXmindFile = (file, handleMultiCanvas) => {
             let json = await jsonFile.async('string')
             content = await transformXmind(json, zip.files, handleMultiCanvas)
           } else if (xmlFile) {
-            let xml = await xmlFile.async('string')
-            let json = xmlConvert.xml2json(xml)
+            const xml = await xmlFile.async('string')
+            // xml-js 不做 XML 换行归一化。先处理原始换行，再解码 &#13; 等实体。
+            // 保留备注中相邻 span 之间的空格，结构列表按元素名过滤缩进。
+            const json = xmlConvert.xml2json(xml.replace(/\r\n?/g, '\n'), {
+              captureSpacesBetweenElements: true
+            })
             content = await transformOldXmind(json, zip.files)
           }
           if (content) {
@@ -139,7 +144,7 @@ const transformOldXmindTree = async (root, files = {}) => {
   const newTree = {}
   const waitLoadImageList = []
   const walk = (node, newNode) => {
-    const nodeElements = node.elements
+    const nodeElements = node.elements || []
     let nodeTitle = getItemByName(nodeElements, 'title')
     nodeTitle = nodeTitle && nodeTitle.elements && nodeTitle.elements[0].text
     // 节点内容
@@ -164,14 +169,10 @@ const transformOldXmindTree = async (root, files = {}) => {
       )
     }
     // 节点备注
-    try {
-      const notesElement = getItemByName(nodeElements, 'notes')
-      if (notesElement) {
-        newNode.data.note =
-          notesElement.elements[0].elements[0].elements[0].text
-      }
-    } catch (error) {
-      console.log(error)
+    const notesElement = getItemByName(nodeElements, 'notes')
+    if (notesElement) {
+      const note = getOldXmindNote(notesElement)
+      if (note.trim()) newNode.data.note = note
     }
     // 超链接
     try {
@@ -189,9 +190,9 @@ const transformOldXmindTree = async (root, files = {}) => {
     try {
       const labelsElement = getItemByName(nodeElements, 'labels')
       if (labelsElement) {
-        newNode.data.tag = labelsElement.elements.map(item => {
-          return item.elements[0].text
-        })
+        newNode.data.tag = (labelsElement.elements || [])
+          .filter(item => item.name === 'label' && item.elements)
+          .map(item => item.elements[0].text)
       }
     } catch (error) {
       console.log(error)
@@ -211,6 +212,7 @@ const transformOldXmindTree = async (root, files = {}) => {
         summariesItem.elements.length > 0
       ) {
         summariesItem.elements.forEach(item => {
+          if (item.name !== 'summary') return
           addSummaryData(
             selfSummary,
             childrenSummary,

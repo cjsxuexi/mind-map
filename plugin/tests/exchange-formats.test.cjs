@@ -100,6 +100,59 @@ test('宿主 xlsx 适配器可以生成并读取真实 .xlsx 数据', async () =
   assert.deepEqual(await importExcel(blob), source)
 })
 
+test('XMind 8 按名称读取完整备注，缺少纯文本时保留段落、换行和行内文字', async () => {
+  const previousDocument = global.document
+  global.document = { documentElement: {} }
+  try {
+    const { default: xmind } = await loadBundled('simple-mind-map/src/parse/xmind.js')
+    const zip = new JSZip()
+    zip.file('content.xml', `
+      <xmap-content xmlns:xhtml="http://www.w3.org/1999/xhtml">
+        <sheet><topic>
+          <title>根</title>
+          <notes><html><xhtml:p>摘要</xhtml:p></html><plain>完整&#13;\r\n正文 &amp; <![CDATA[<示例>]]></plain></notes>
+          <labels>
+            <label>标签</label>
+          </labels>
+          <summaries>
+            <summary topic-id="s" range="(0,1)"/>
+          </summaries>
+          <children>
+            <topics type="summary">
+              <topic id="s">
+                <title>概要</title>
+              </topic>
+            </topics>
+            <topics type="attached">
+              <topic><notes><plain> 前后空格 </plain><html/></notes></topic>
+              <topic><notes><plain/><html>
+                <xhtml:p><xhtml:span>one</xhtml:span> <xhtml:span>two</xhtml:span>!</xhtml:p>
+                <xhtml:p/>
+                <xhtml:p>下一段<xhtml:br/><xhtml:span><![CDATA[<>]]></xhtml:span></xhtml:p>
+              </html></notes></topic>
+              <topic><notes/></topic>
+              <topic><title>无备注</title></topic>
+            </topics>
+            <topics type="detached">
+              <topic><notes><html><xhtml:p>首段</xhtml:p><xhtml:p>末段</xhtml:p></html></notes></topic>
+            </topics>
+          </children>
+        </topic></sheet>
+        <sheet><topic><notes><plain>第二画布</plain></notes></topic></sheet>
+      </xmap-content>`)
+    const tree = await xmind.parseXmindFile(await zip.generateAsync({ type: 'nodebuffer' }))
+    assert.equal(tree.data.note, '完整\r\n正文 & <示例>')
+    assert.deepEqual(tree.data.tag, ['标签'])
+    assert.equal(tree.data.generalization[0].text, '概要')
+    assert.deepEqual(tree.children.map(child => child.data.note), [
+      ' 前后空格 ', 'one two!\n\n下一段\n<>', undefined, undefined, '首段\n末段'
+    ])
+    assert.equal(tree.data.freeNodeTrees[0].data.note, '第二画布')
+  } finally {
+    global.document = previousDocument
+  }
+})
+
 test('XMind 多画布导出和导入保留多根映射', async () => {
   const previousDocument = global.document
   global.document = {

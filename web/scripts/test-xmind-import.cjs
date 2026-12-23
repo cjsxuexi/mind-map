@@ -15,7 +15,8 @@ async function main() {
   assert(input, 'Pass an XMind input file')
   const buffer = fs.readFileSync(input)
   const zip = await JSZip.loadAsync(buffer)
-  const document = xml.xml2js(await zip.file('content.xml').async('string'))
+  const source = await zip.file('content.xml').async('string')
+  const document = xml.xml2js(source.replace(/\r\n?/g, '\n'))
   const find = (list, name) => (list || []).find(e => e.name === name)
   const root = find(find(document.elements, 'xmap-content').elements, 'sheet')
   const expected = []
@@ -25,6 +26,13 @@ async function main() {
     const nodePath = [...parent, text]
     const image = find(topic.elements, 'xhtml:img')
     const record = { path: nodePath }
+    const notes = find(topic.elements, 'notes')
+    const plain = notes && find(notes.elements, 'plain')
+    // The original plain string is the reference, including whitespace and line breaks.
+    if (plain && plain.elements) {
+      record.note = plain.elements.map(e => e.text || e.cdata || '').join('')
+    }
+    if (!notes) record.note = ''
     if (image) {
       const attrs = image.attributes
       const bytes = await zip.file(attrs['xhtml:src'].replace(/^xap:/, '')).async('base64')
@@ -83,10 +91,16 @@ async function main() {
         return rows
       }
       const rows = flat(tree)
+      const checkNote = (node, target, i, stage) => {
+        if (target.note !== undefined) {
+          check((node.data.note || '') === target.note, stage + ' note mismatch at ' + i)
+        }
+      }
       check(rows.length === expected.length, 'Node count mismatch')
       for (let i = 0; i < rows.length; i++) {
         const { node, path } = rows[i], target = expected[i]
         check(JSON.stringify(path) === JSON.stringify(target.path), 'Text/path mismatch at ' + i)
+        checkNote(node, target, i, 'Import')
         if (target.image) {
           check(node.data.image.split(',')[1] === target.image, 'Image bytes mismatch at ' + i)
           check(node.data.imageSize.width > 0 && node.data.imageSize.height > 0, 'Invalid size')
@@ -115,6 +129,7 @@ async function main() {
       for (let i = 0; i < reopenedRows.length; i++) {
         const { node, path } = reopenedRows[i]
         check(JSON.stringify(path) === JSON.stringify(expected[i].path), 'Reopen changed paths')
+        checkNote(node, expected[i], i, 'Reopen')
         if (expected[i].image) {
           const url = imageMap[node.data.image] || node.data.image
           check(url.split(',')[1] === expected[i].image, 'Reopen lost image')
@@ -123,9 +138,14 @@ async function main() {
       }
       const svgImages = document.querySelectorAll('svg image').length
       check(svgImages === images.length, 'Rendered SVG image count mismatch: ' + svgImages)
+      const notes = rows.filter(r => r.node.data.note).length
+      check(document.querySelectorAll('.smm-node-note').length === notes, 'Rendered note count mismatch')
       // Regression cases: detached-only parent, PNG case, missing/partial size,
       // missing attachment rejection, modern JSON and multi-canvas selection.
-      const png = images[0].node.data.image.split(',')[1]
+      // Keep the image fixtures runnable with a notes-only input.
+      const png = images.length
+        ? images[0].node.data.image.split(',')[1]
+        : document.createElement('canvas').toDataURL().split(',')[1]
       const fixture = new JSZip()
       fixture.file('attachments/test.PNG', png, { base64: true })
       fixture.file('content.xml', '<xmap-content xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:svg="http://www.w3.org/2000/svg"><sheet><topic><title>Root</title><children><topics type="detached"><topic><title>Detached</title><xhtml:img xhtml:src="xap:attachments/test.PNG" svg:width="120"/></topic></topics></children></topic></sheet></xmap-content>')
@@ -165,7 +185,7 @@ async function main() {
         await new Promise(resolve => setTimeout(resolve, 500))
         map.view.fit()
       }
-      return { nodes: rows.length, images: images.length, svgImages, saved, regressionCases: 8 }
+      return { nodes: rows.length, notes, images: images.length, svgImages, saved, regressionCases: 8 }
     }, expected)
     assert.deepEqual(errors, [], 'Browser errors')
     if (process.argv[3]) {

@@ -26,11 +26,9 @@ export const getSummaryText2 = (item, topicId) => {
     for (let i = 0; i < summaryElements.length; i++) {
       const cur = summaryElements[i]
       if (cur.attributes.id === topicId) {
-        return cur.elements &&
-          cur.elements[0] &&
-          cur.elements[0].elements &&
-          cur.elements[0].elements[0]
-          ? cur.elements[0].elements[0].text
+        const title = getItemByName(cur.elements || [], 'title')
+        return title && title.elements && title.elements[0]
+          ? title.elements[0].text
           : ''
       }
     }
@@ -69,7 +67,37 @@ export const getElementsByType = (arr, type) => {
   const group = (arr || []).find(el => {
     return el.attributes && el.attributes.type === type
   })
-  return group ? group.elements || [] : []
+  return group ? (group.elements || []).filter(el => el.name === 'topic') : []
+}
+
+// XMind 8 的 plain 和 html 是同一条备注的两种表示，顺序不固定。
+// 只取文本，保留段落、空行和行内元素间的空格。
+const isNoteBlock = el => /^(?:xhtml:)?(?:p|div|li)$/.test(el.name)
+const getNoteText = el => {
+  if (!el) return ''
+  if (el.text !== undefined) return el.text
+  if (el.cdata !== undefined) return el.cdata
+  if (el.name === 'xhtml:br' || el.name === 'br') return '\n'
+  const lines = []
+  let inline = ''
+  for (const child of el.elements || []) {
+    if (isNoteBlock(child)) {
+      if (inline.trim()) lines.push(inline)
+      lines.push(getNoteText(child))
+      inline = ''
+    } else {
+      inline += getNoteText(child)
+    }
+  }
+  if (!lines.length) return inline
+  if (inline.trim()) lines.push(inline)
+  return lines.join('\n')
+}
+
+export const getOldXmindNote = notes => {
+  const elements = notes.elements || []
+  const plain = getNoteText(getItemByName(elements, 'plain'))
+  return plain.trim() ? plain : getNoteText(getItemByName(elements, 'html'))
 }
 
 // 解析xmind数据，将概要转换为smm支持的结构

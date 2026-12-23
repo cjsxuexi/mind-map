@@ -18,9 +18,8 @@ Every legacy sheet waits for its image attachments. Other sheets become
 `data.freeNodeTrees`. Root images export under `rootTopic.image`.
 See `web/scripts/XMIND_IMPORT_FIX.md` for verification commands.
 
-For subsequent updates, fetch the desired remote and merge its branch into
-your development branch, resolve conflicts, run the relevant tests/builds,
-then push to `origin`. Do not force-push over shared history.
-
-Multica tasks use their assigned `agent/...` branch. Publish that branch to
-another name with `git push origin HEAD:<target>` without switching branches.
+For subsequent updates, follow [AGENTS.md](AGENTS.md). Fetch the desired
+remote branch and merge it into the local feature branch in its worktree.
+Resolve conflicts, run the relevant tests and builds, and start the app
+locally for review. After human approval, merge into `main` and push only
+`main` to `origin`. Do not force-push over shared history.

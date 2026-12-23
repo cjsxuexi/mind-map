@@ -1,0 +1,83 @@
+const fs = require('node:fs')
+const path = require('node:path')
+const http = require('node:http')
+const host = '127.0.0.1'
+const port = Number(process.env.MAP_PORT || 18088)
+const maps = path.resolve(__dirname, '.run/maps')
+const assets = path.resolve(__dirname, '../../dist')
+const routes = {
+  '/': 'index.html',
+  '/app.js': '.run/app.js',
+  '/style.css': 'style.css',
+  '/editor/': '.run/editor.html',
+  '/license': '../../LICENSE'
+}
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.smm': 'application/json'
+}
+const entries = () =>
+  fs
+    .readdirSync(maps, { withFileTypes: true })
+    .filter(e => e.isFile() && e.name.endsWith('.smm'))
+    .map(e => e.name)
+    .sort()
+const server = http.createServer((req, res) => {
+  const end = (code, body) => {
+    res.statusCode = code
+    res.end(body)
+  }
+  try {
+    if (
+      ![host + ':' + port, 'localhost:' + port].includes(req.headers.host) ||
+      !['GET', 'HEAD'].includes(req.method)
+    )
+      return end(403)
+    const raw = decodeURIComponent(new URL(req.url, 'http://' + host).pathname)
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; script-src 'self'" +
+        (raw === '/editor/' ? " 'unsafe-inline'" : '') +
+        "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    )
+    if (raw === '/maps') {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      return end(200, JSON.stringify(entries()))
+    }
+    let file = Object.hasOwn(routes, raw)
+      ? path.resolve(__dirname, routes[raw])
+      : null
+    if (raw.startsWith('/maps/') && entries().includes(raw.slice(6)))
+      file = path.join(maps, raw.slice(6))
+    if (/^\/editor\/dist\/[\w./-]+$/.test(raw)) {
+      const target = path.resolve(assets, raw.slice(13))
+      if (target.startsWith(assets + path.sep)) file = target
+    }
+    if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile())
+      return end(404, 'Not found')
+    res.setHeader(
+      'Content-Type',
+      (types[path.extname(file)] || 'text/plain') + '; charset=utf-8'
+    )
+    const stream = fs.createReadStream(file)
+    stream.on('error', () => res.destroy())
+    stream.pipe(res)
+  } catch {
+    end(400)
+  }
+})
+server.listen(port, host, () => {
+  fs.writeFileSync(path.join(__dirname, '.run', 'pid.txt'), String(process.pid))
+  console.log(new Date().toISOString(), process.pid, host, port)
+})

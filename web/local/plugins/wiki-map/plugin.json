@@ -1,0 +1,6 @@
+{
+  "name": "wiki-map",
+  "version": "0.1.0",
+  "description": "Local Mermaid to SMM conversion and reviewed single-node edits",
+  "extensions": { "com.openai": { "skills": "./skills/" } }
+}

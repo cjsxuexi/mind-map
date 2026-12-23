@@ -34,6 +34,7 @@ class AssociativeLine {
     this.isNotRenderAllLines = false
     // 当前所有连接线
     this.lineList = []
+    this.linesHidden = false
     // 当前激活的连接线
     this.activeLine = null
     // 当前正在创建连接线
@@ -212,6 +213,11 @@ class AssociativeLine {
       this.isNotRenderAllLines = false
       return
     }
+    if (this.linesHidden) {
+      this.removeAllLines()
+      this.removeControls()
+      return
+    }
     // 先移除
     this.removeAllLines()
     this.removeControls()
@@ -220,8 +226,7 @@ class AssociativeLine {
     if (!tree) return
     let idToNode = new Map()
     let nodeToIds = new Map()
-    walk(
-      tree,
+    this.mindMap.renderer.walkAll(
       null,
       cur => {
         if (!cur) return
@@ -445,6 +450,30 @@ class AssociativeLine {
     this.lineList = []
   }
 
+  // 设置关联线的显示状态
+  setLinesVisibility(visible) {
+    if (visible) {
+      this.showAllLines()
+    } else {
+      this.hideAllLines()
+    }
+  }
+
+  hideAllLines() {
+    if (this.linesHidden) return
+    this.linesHidden = true
+    this.removeAllLines()
+    this.removeControls()
+    this.mindMap.emit('associative_line_visibility_change', false)
+  }
+
+  showAllLines() {
+    if (!this.linesHidden) return
+    this.linesHidden = false
+    this.renderAllLines()
+    this.mindMap.emit('associative_line_visibility_change', true)
+  }
+
   // 从当前激活节点开始创建连接线
   createLineFromActiveNode() {
     if (this.mindMap.renderer.activeNodeList.length <= 0) return
@@ -540,7 +569,7 @@ class AssociativeLine {
   // 检测当前移动到的目标节点
   checkOverlapNode(x, y) {
     this.overlapNode = null
-    bfsWalk(this.mindMap.renderer.root, node => {
+    this.mindMap.renderer.bfsWalkAll( node => {
       if (node.getData('isActive')) {
         this.mindMap.execCommand('SET_NODE_ACTIVE', node, false)
       }

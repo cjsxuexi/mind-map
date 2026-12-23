@@ -160,7 +160,11 @@ export const simpleDeepClone = data => {
 
 //  复制渲染树数据
 export const copyRenderTree = (tree, root, removeActiveState = false) => {
-  tree.data = simpleDeepClone(root.data)
+  const { freeNodeTrees, ...nodeData } = root.data || {}
+  tree.data = simpleDeepClone(nodeData)
+  if (Array.isArray(freeNodeTrees)) {
+    tree.data.freeNodeTrees = freeNodeTrees.map(item => copyRenderTree({}, item, removeActiveState))
+  }
   if (removeActiveState) {
     tree.data.isActive = false
     const generalizationList = formatGetNodeGeneralization(tree.data)
@@ -191,7 +195,13 @@ export const copyNodeTree = (
   removeId = true
 ) => {
   const rootData = root.nodeData ? root.nodeData : root
-  tree.data = simpleDeepClone(rootData.data)
+  const { freeNodeTrees, ...nodeData } = rootData.data || {}
+  tree.data = simpleDeepClone(nodeData)
+  if (Array.isArray(freeNodeTrees)) {
+    tree.data.freeNodeTrees = freeNodeTrees.map(item =>
+      copyNodeTree({}, item, removeActiveState, removeId)
+    )
+  }
   // 移除节点uid
   if (removeId) {
     delete tree.data.uid
@@ -280,7 +290,7 @@ export const downloadFile = (file, fileName) => {
 //  节流函数
 export const throttle = (fn, time = 300, ctx) => {
   let timer = null
-  return (...args) => {
+  const run = (...args) => {
     if (timer) {
       return
     }
@@ -289,6 +299,8 @@ export const throttle = (fn, time = 300, ctx) => {
       timer = null
     }, time)
   }
+  run.cancel = () => { clearTimeout(timer); timer = null }
+  return run
 }
 
 // 防抖函数
@@ -305,13 +317,14 @@ export const debounce = (fn, wait = 300, ctx) => {
 }
 
 //  异步执行任务队列
-export const asyncRun = (taskList, callback = () => {}) => {
+export const asyncRun = (taskList, callback = () => {}, shouldContinue = () => true) => {
   let index = 0
   let len = taskList.length
   if (len <= 0) {
     return callback()
   }
   let loop = () => {
+    if (!shouldContinue()) return
     if (index >= len) {
       callback()
       return
@@ -522,6 +535,28 @@ export const getType = data => {
 // 判断一个数据是否是null和undefined和空字符串
 export const isUndef = data => {
   return data === null || data === undefined || data === ''
+}
+
+// 将视口坐标转换为自定义内部元素容器坐标
+export const transformInnerElsPosition = (mindMap, left, top) => {
+  const {
+    customInnerElsAppendTo,
+    handleElPositionOnCustomInnerElsAppendTo
+  } = mindMap.opt
+  if (
+    customInnerElsAppendTo &&
+    typeof handleElPositionOnCustomInnerElsAppendTo === 'function'
+  ) {
+    const position = handleElPositionOnCustomInnerElsAppendTo(left, top)
+    if (
+      position &&
+      typeof position.left === 'number' &&
+      typeof position.top === 'number'
+    ) {
+      return position
+    }
+  }
+  return { left, top }
 }
 
 // 移除html字符串中节点的内联样式

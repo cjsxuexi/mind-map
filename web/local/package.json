@@ -5,7 +5,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node build.cjs",
-    "test": "node --test model.test.mjs plugin.test.mjs layout.test.mjs wiki.test.mjs validator.test.mjs",
+    "test": "node --test model.test.mjs plugin.test.mjs layout.test.mjs wiki.test.mjs validator.test.mjs lsp.test.mjs",
+    "lsp": "node lsp.cjs",
     "verify": "node verify.cjs",
     "check": "node check.cjs"
   },

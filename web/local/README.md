@@ -129,3 +129,11 @@ node plugins/wiki-map/tools/mind.mjs get $file system-dev
 ```
 
 只在新配置或插件更新时按 [插件文档](https://developers.openai.com/codex/plugins/build) 重新注册本地目录和安装插件。在本目录执行 `.\codex-local.cmd plugin marketplace add .` 和 `.\codex-local.cmd plugin add wiki-map@mind-local`。安装后使用的是缓存副本。技能文件详见 `plugins/wiki-map/skills/wiki-map/SKILL.md`。解析只覆盖本次两种 Mermaid 写法，不能推断未声明的箭头或发起自动发布。
+
+## SMM LSP
+
+`web/local/lsp.cjs` provides a stdio Language Server Protocol entry point for JSON `.smm` files. Start it from `web/local` with `npm run lsp`, then configure the editor to launch `node lsp.cjs` as the `.smm` language server.
+
+The server keeps opened text in memory and publishes diagnostics on open and change. It reuses `validator.ts` rule codes and paths, resolves UID definitions, returns UID references and inbound relationship targets, and jumps from a `wikiRefs[].heading` value to an authorized Wiki heading. Positions use LSP UTF-16 offsets, so Chinese text and emoji retain the correct locations.
+
+The server only reads configured Wiki files from `.run/local.json`. Missing configuration, denied directories, unavailable Wiki indexing, malformed JSON, or incomplete input leave the source buffer untouched. Structural diagnostics continue without Wiki data, with `smm.schema.json` available as the editor fallback when the LSP is disabled.

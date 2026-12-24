@@ -21,7 +21,10 @@ import {
   showTargets,
   updateTargets
 } from './map-link-panel.ts'
-import { openDiffPanel } from './diff-panel.ts'
+import {
+  openDiffPanel,
+  compareDiffRef
+} from './diff-panel.ts'
 import {
   prepare,
   project,
@@ -160,7 +163,9 @@ let graphMode,
   example
 let saving = false,
   cacheError = false,
-  version = 0
+  version = 0,
+  sidebarTab = 'overview',
+  diffHighlight = null
 function dirty() {
   return saved !== doc
 }
@@ -264,6 +269,8 @@ function openDoc(
   $('search').value = ''
   $('hits').hidden = true
   clearDiffChanges()
+  openDiffPanel(doc, filename, { onReport: showDiffChanges })
+  setSidebarTab('overview')
   draw()
   showInfo()
   status()
@@ -310,6 +317,8 @@ function step(delta) {
 function refresh() {
   idx = indexMap(doc)
   edges = connections(doc)
+  openDiffPanel(doc, filename, { onReport: showDiffChanges })
+  clearDiffChanges()
   if (targets.size)
     showTargets($('linkTargets'), targets, idx, navigate, exitTargets)
   if (!idx.has(selected)) selected = doc.root.data.uid
@@ -321,10 +330,35 @@ function refresh() {
   showInfo()
   remember()
 }
+function paintDiffHighlight() {
+  const highlight = diffHighlight
+  const uids = highlight?.uids || new Set()
+  const related = highlight?.related || new Set()
+  for (const node of document.querySelectorAll('#canvas [data-uid]')) {
+    const uid = node.dataset.uid
+    node.classList.toggle('diff-change-highlight', uids.has(uid))
+    node.classList.toggle('diff-change-related', related.has(uid))
+  }
+  for (const wire of document.querySelectorAll('#canvas [data-from][data-to]')) {
+    const from = wire.dataset.from
+    const to = wire.dataset.to
+    wire.classList.toggle(
+      'diff-change-highlight',
+      !!highlight?.edge &&
+        from === highlight.edge.from &&
+        to === highlight.edge.to
+    )
+    wire.classList.toggle(
+      'diff-change-related',
+      uids.has(from) && related.has(to) || uids.has(to) && related.has(from)
+    )
+  }
+}
 function paint() {
   if (targets.size) updateTargets($('linkTargets'), selected)
   if (graphMode) {
-    $('stats').textContent = engine.highlight(selected, targets)
+    const activeSelection = sidebarTab === 'diff' ? '' : selected
+    $('stats').textContent = engine.highlight(activeSelection, targets)
     for (const b of $('legend').children)
       b.classList.toggle('active', b.dataset.group === selected)
     $('graphHint').textContent =
@@ -334,10 +368,9 @@ function paint() {
     for (const wire of document.querySelectorAll('#canvas [data-from][data-to]'))
       wire.classList.toggle(
         'diff-change-highlight',
-        !!diffEdge &&
-          wire.dataset.from === diffEdge.from &&
-          wire.dataset.to === diffEdge.to
+        false
       )
+    paintDiffHighlight()
     return
   }
   let count = 0
@@ -347,12 +380,16 @@ function paint() {
     const group = n.group?.node
     if (group?.isConnected) {
       group.dataset.uid = n.uid
-      group.classList.toggle('chosen', selected === n.uid)
+      group.classList.toggle(
+        'chosen',
+        sidebarTab !== 'diff' && selected === n.uid
+      )
       group.classList.toggle('wiki-target', targets.has(n.uid))
     }
     n.children?.forEach(mark)
   }
   engine.renderer.getAllRenderRoot().forEach(mark)
+  paintDiffHighlight()
   $('stats').textContent =
     count + ' / ' + idx.size + ' 节点　·　' + edges.length + ' 条关系'
   $('scale').textContent = Math.round(engine.view.scale * 100) + '%'
@@ -370,9 +407,15 @@ function draw(previous = null) {
       idx,
       edges,
       root,
-      choose: id => pick(id, id !== root),
+      choose: id => {
+        if (sidebarTab === 'diff') {
+          selected = id
+          paint()
+        } else pick(id, id !== root)
+      },
       edit: id => {
-        pick(id, true)
+        if (sidebarTab === 'diff') selected = id
+        else pick(id, true)
         editNode()
       },
       scaleChanged: s => {
@@ -463,10 +506,16 @@ function draw(previous = null) {
   engine.on('node_click', (n, e) => {
     if (e.detail === 2) {
       if (e.target.closest('image')) preview()
-      else editNode()
+      else {
+        if (sidebarTab === 'diff') selected = n.uid
+        editNode()
+      }
       return
     }
-    pick(n.uid, true)
+    if (sidebarTab === 'diff') {
+      selected = n.uid
+      paint()
+    } else pick(n.uid, true)
   })
   engine.on('expand_btn_click', node => {
     if (node.getData('expand')) collapsed.delete(node.uid)
@@ -614,10 +663,16 @@ on('validate', async () => {
   if (!doc) return toast('请先打开一份导图')
   showValidation(await inspectMap(doc), true)
 })
-on('compare', () => {
-  if (!doc) return toast('请先打开一份导图')
-  openDiffPanel(doc, filename, { onReport: showDiffChanges })
+on('overviewTab', () => {
+  diffHighlight = null
+  setSidebarTab('overview')
+  showInfo(true)
 })
+on('diffTab', () => {
+  if (!doc) return toast('请先打开一份导图')
+  setSidebarTab('diff')
+})
+on('diff-ref-compare', () => compareDiffRef())
 new ResizeObserver(() => {
   if (engine) {
     engine.resize()
@@ -662,9 +717,19 @@ $('search').onkeydown = e => {
       ?.click()
 }
 function showDetailsPane() {
-  $('info').hidden = false
-  $('all').hidden = true
+  setSidebarTab('overview')
   sidebar.scrollTop = 0
+}
+function setSidebarTab(tab) {
+  sidebarTab = tab
+  const overview = tab === 'overview'
+  $('info').hidden = !overview
+  $('diffPane').hidden = overview
+  $('overviewTab').setAttribute('aria-selected', String(overview))
+  $('diffTab').setAttribute('aria-selected', String(!overview))
+  $('overviewTab').classList.toggle('active', overview)
+  $('diffTab').classList.toggle('active', !overview)
+  if (engine && (!graphMode || typeof engine.highlight === 'function')) paint()
 }
 function chip(id) {
   const b = button(idx.has(id) ? label(idx.get(id).node) : id, () =>
@@ -780,12 +845,11 @@ const diffKindLabel = {
   'edge-label': '连线标签',
   reroute: '改道'
 }
-let diffEdge = null
 function clearDiffChanges() {
-  diffEdge = null
+  diffHighlight = null
   $('all').replaceChildren()
   $('all').hidden = true
-  $('info').hidden = false
+  $('diff-summary').replaceChildren()
 }
 function diffAnchor(report, uid) {
   let node = report.nodes.find(item => item.uid === uid)
@@ -799,15 +863,38 @@ function diffAnchor(report, uid) {
   return doc.root.data.uid
 }
 function focusDiffChange(change, anchorUid) {
-  if (anchorUid && idx.has(anchorUid)) {
-    pick(anchorUid, true, true)
-    engine?.reveal?.(anchorUid)
+  const uids = new Set()
+  const related = new Set()
+  if (anchorUid && idx.has(anchorUid)) uids.add(anchorUid)
+  for (const uid of [change.from, change.to])
+    if (uid && idx.has(uid)) uids.add(uid)
+  for (const edge of edges) {
+    if (!uids.has(edge.from) && !uids.has(edge.to)) continue
+    if (!uids.has(edge.from)) related.add(edge.from)
+    if (!uids.has(edge.to)) related.add(edge.to)
   }
-  diffEdge = change.from && change.to ? { from: change.from, to: change.to } : null
+  diffHighlight = {
+    uids,
+    related,
+    edge: change.from && change.to
+      ? { from: change.from, to: change.to }
+      : null
+  }
+  if (anchorUid && idx.has(anchorUid)) {
+    if (graphMode) engine?.reveal?.(anchorUid)
+    else {
+      const node = engine?.renderer?.findNodeByUid(anchorUid)
+      if (node && engine.view.scale < 0.78) {
+        engine.view.setScale(0.95)
+        engine.renderer.moveNodeToCenter(node)
+      }
+    }
+  }
   paint()
 }
 function showDiffChanges(report) {
   if (!report) return clearDiffChanges()
+  setSidebarTab('diff')
   const list = $('all')
   list.replaceChildren()
   list.append(
@@ -824,10 +911,13 @@ function showDiffChanges(report) {
       el('span', (change.before || '（无）') + '  →  ' + (change.after || '（无）')),
       el('small', path ? path.join(' / ') : '关系变化')
     )
-    row.onclick = () => focusDiffChange(change, anchorUid)
+    row.onclick = () => {
+      document.querySelectorAll('.diff-change.active').forEach(item => item.classList.remove('active'))
+      row.classList.add('active')
+      focusDiffChange(change, anchorUid)
+    }
     list.append(row)
   }
-  $('info').hidden = true
   list.hidden = false
   sidebar.scrollTop = 0
 }

@@ -37,7 +37,6 @@
         ><button id="export">下载完整 .smm</button
         ><button id="restore">恢复本地草稿</button>
         ><button id="validate">校验当前导图</button>
-        <button id="compare" data-icon="branch">版本差异</button>
         <button id="candidate">打开 AI 候选…</button
         ><a id="editor" href="./editor/" target="_blank" rel="noopener"
           >原版 Web 编辑器 ↗</a
@@ -89,6 +88,10 @@
         </div>
       </section>
       <aside>
+        <div class="tabs" role="tablist" aria-label="导图视图">
+          <button id="overviewTab" role="tab" aria-selected="true">全图概览</button>
+          <button id="diffTab" role="tab" aria-selected="false">版本差异</button>
+        </div>
         <div id="info">
           <div id="crumb"></div>
           <h1 id="title"></h1>
@@ -115,7 +118,23 @@
           </div>
           <div id="relations"></div>
         </div>
-        <div id="all" hidden></div>
+        <div id="diffPane" hidden>
+          <div class="diff-pane-head">
+            <h1>版本差异</h1>
+            <p>当前编辑器内容与 Git 最新提交的差异</p>
+          </div>
+          <div class="diff-ref-box">
+            <label for="diff-ref">基线 ref</label>
+            <div class="diff-ref-row">
+              <input id="diff-ref" value="HEAD" placeholder="HEAD 或提交号" />
+              <button id="diff-ref-compare" class="primary" type="button">比较</button>
+            </div>
+            <small id="diff-current-name">当前未提交内容</small>
+          </div>
+          <p id="diff-status" class="diff-status">当前未提交内容将与最新提交比较</p>
+          <div id="diff-summary" class="diff-summary"></div>
+          <div id="all" hidden></div>
+        </div>
       </aside>
     </main>
     <dialog id="dialog"
@@ -141,24 +160,6 @@
       </div>
       <p id="validation-state"></p>
       <div id="validation-list"></div>
-    </dialog>
-    <dialog id="diff">
-      <div class="dialog-head">
-        <strong>导图版本差异审阅</strong>
-        <button id="diff-close" type="button" data-icon="close" title="关闭"></button>
-      </div>
-      <section class="diff-source">
-        <div class="diff-current-source">
-          <strong>当前内容</strong>
-          <small id="diff-current-name">当前编辑器内容（未提交）</small>
-        </div>
-        <label>对比 Git ref<input id="diff-ref" value="HEAD" placeholder="例如 HEAD 或提交号" /></label>
-        <button id="diff-ref-compare" class="primary" type="button">读取并比较</button>
-      </section>
-      <p id="diff-status" class="diff-status">当前未提交内容将与最新提交比较</p>
-      <section id="diff-result" hidden>
-        <div id="diff-summary" class="diff-summary"></div>
-      </section>
     </dialog>
     <dialog id="viewer"><img alt="节点配图"/></dialog>
     <div id="toast" role="status" hidden></div>

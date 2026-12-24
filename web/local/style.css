@@ -306,6 +306,38 @@
   stroke-width: 4 !important;
   opacity: 1 !important;
 }
+#canvas .wire.diff-change-related {
+  stroke: #d7a12c !important;
+  stroke-width: 2.8 !important;
+  opacity: 1 !important;
+}
+#canvas .point.diff-change-highlight .halo {
+  opacity: 1;
+  fill: #ef871b;
+  fill-opacity: .25;
+  stroke: #d17816;
+  stroke-width: 3;
+}
+#canvas .point.diff-change-related .halo {
+  opacity: 1;
+  fill: #f1c45b;
+  fill-opacity: .18;
+  stroke: #d7a12c;
+  stroke-width: 2;
+}
+#canvas .smm-node.diff-change-highlight {
+  filter: drop-shadow(0 2px 5px #d1781688);
+}
+#canvas .smm-node.diff-change-highlight > .smm-node-shape,
+#canvas .smm-node.diff-change-highlight > path:first-of-type {
+  stroke: #d17816 !important;
+  stroke-width: 3px !important;
+}
+#canvas .smm-node.diff-change-related > .smm-node-shape,
+#canvas .smm-node.diff-change-related > path:first-of-type {
+  stroke: #d7a12c !important;
+  stroke-width: 2.2px !important;
+}
 @media (max-width: 820px) {
   #diff {
     width: 96vw;
@@ -637,6 +669,55 @@ aside {
 #all {
   padding: 17px 0 32px;
   overflow-wrap: anywhere;
+}
+#diffPane {
+  padding: 17px 0 32px;
+  overflow-wrap: anywhere;
+}
+.diff-pane-head h1 {
+  margin: 0 0 4px;
+}
+.diff-pane-head p,
+.diff-ref-box small {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+.diff-ref-box {
+  margin: 14px 0 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfdfe;
+}
+.diff-ref-box label {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+.diff-ref-row {
+  display: flex;
+  gap: 8px;
+}
+.diff-ref-row input {
+  min-width: 0;
+  flex: 1;
+}
+.diff-ref-row button {
+  flex: none;
+}
+.diff-ref-box small {
+  display: block;
+  margin-top: 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diff-change.active {
+  border-color: #ef871b;
+  background: #fff8ed;
+  box-shadow: 0 0 0 1px #ef871b inset;
 }
 h1 {
   font-size: 21px;

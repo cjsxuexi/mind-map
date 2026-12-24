@@ -263,6 +263,7 @@ function openDoc(
     : '为 ' + name + ' 生成整图或节点链接'
   $('search').value = ''
   $('hits').hidden = true
+  clearDiffChanges()
   draw()
   showInfo()
   status()
@@ -330,6 +331,13 @@ function paint() {
       selected === doc.root.data.uid
         ? '点选节点查看上下游 · 拖动调整位置'
         : '点击空白处或按 Esc 显示全部'
+    for (const wire of document.querySelectorAll('#canvas [data-from][data-to]'))
+      wire.classList.toggle(
+        'diff-change-highlight',
+        !!diffEdge &&
+          wire.dataset.from === diffEdge.from &&
+          wire.dataset.to === diffEdge.to
+      )
     return
   }
   let count = 0
@@ -513,10 +521,10 @@ function snapshot() {
     view: engine.view.getTransformData()
   }
 }
-function pick(id, open = false) {
+function pick(id, open = false, keepChanges = false) {
   selected = id
   if (open) sidebar.hidden = false
-  showInfo()
+  showInfo(keepChanges)
   status()
   paint()
 }
@@ -608,7 +616,7 @@ on('validate', async () => {
 })
 on('compare', () => {
   if (!doc) return toast('请先打开一份导图')
-  openDiffPanel(doc, filename)
+  openDiffPanel(doc, filename, { onReport: showDiffChanges })
 })
 new ResizeObserver(() => {
   if (engine) {
@@ -653,11 +661,9 @@ $('search').onkeydown = e => {
       .querySelector('button')
       ?.click()
 }
-function tab(all) {
-  $('details').classList.toggle('active', !all)
-  $('edges').classList.toggle('active', all)
-  $('info').hidden = all
-  $('all').hidden = !all
+function showDetailsPane() {
+  $('info').hidden = false
+  $('all').hidden = true
   sidebar.scrollTop = 0
 }
 function chip(id) {
@@ -694,8 +700,8 @@ function relation(e, id) {
   }
   return div
 }
-function showInfo() {
-  tab(false)
+function showInfo(keepChanges = false) {
+  if (!keepChanges) showDetailsPane()
   const { node, path, parent } = idx.get(selected),
     d = node.data
   $('crumb').textContent = path.slice(0, -1).join('  /  ') || '全图概览'
@@ -759,36 +765,60 @@ function showInfo() {
     list.append(el('h3', '原图文字'), el('div', d.sourceText))
   icons()
 }
-on('details', showInfo)
-on('edges', () => {
-  tab(true)
-  const filter = el('input'),
-    list = el('div')
-  filter.placeholder = '按起点、终点或协议过滤'
-  $('all').replaceChildren(
-    el('small', '共 ' + edges.length + ' 条　→ 单向　↔ 双向　⇢ 虚线'),
-    filter,
-    list
-  )
-  filter.oninput = () => {
-    const val = filter.value.toLowerCase()
-    list.replaceChildren()
-    edges
-      .filter(e =>
-        [
-          e.from,
-          e.to,
-          e.label,
-          ...[e.from, e.to].map(k => idx.get(k)?.node.data.text)
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(val)
-      )
-      .forEach(e => list.append(relation(e)))
+const diffKindLabel = {
+  added: '新增节点',
+  removed: '删除节点',
+  title: '标题变化',
+  move: '节点移动',
+  order: '同级顺序',
+  note: '备注变化',
+  chapter: '章节引用',
+  image: '图片变化',
+  shape: '样式变化',
+  'edge-added': '新增连线',
+  'edge-removed': '删除连线',
+  'edge-label': '连线标签',
+  reroute: '改道'
+}
+let diffEdge = null
+function clearDiffChanges() {
+  diffEdge = null
+  $('all').replaceChildren()
+  $('all').hidden = true
+  $('info').hidden = false
+}
+function focusDiffChange(change) {
+  if (change.uid && idx.has(change.uid)) {
+    pick(change.uid, true, true)
+    engine?.reveal?.(change.uid)
   }
-  filter.oninput()
-})
+  diffEdge = change.from && change.to ? { from: change.from, to: change.to } : null
+  paint()
+}
+function showDiffChanges(report) {
+  if (!report) return clearDiffChanges()
+  const list = $('all')
+  list.replaceChildren()
+  list.append(
+    el('h3', '版本变化 · ' + report.summary.total),
+    el('small', '点击变化高亮对应节点或连线')
+  )
+  for (const change of report.changes) {
+    const row = el('button', null, 'diff-change ' + change.kind)
+    const path = change.beforePath || change.afterPath
+    row.append(
+      el('strong', (diffKindLabel[change.kind] || change.kind) + ' · ' + change.message),
+      el('code', change.uid || '关系变化'),
+      el('span', (change.before || '（无）') + '  →  ' + (change.after || '（无）')),
+      el('small', path ? path.join(' / ') : '关系变化')
+    )
+    row.onclick = () => focusDiffChange(change)
+    list.append(row)
+  }
+  $('info').hidden = true
+  list.hidden = false
+  sidebar.scrollTop = 0
+}
 
 function dialog(title, fields, apply) {
   $('caption').textContent = title

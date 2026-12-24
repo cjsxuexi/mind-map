@@ -89,10 +89,6 @@
         </div>
       </section>
       <aside>
-        <div class="tabs">
-          <button id="details" class="active">节点详情</button
-          ><button id="edges">全部连线</button>
-        </div>
         <div id="info">
           <div id="crumb"></div>
           <h1 id="title"></h1>
@@ -162,29 +158,6 @@
       <p id="diff-status" class="diff-status">当前未提交内容将与最新提交比较</p>
       <section id="diff-result" hidden>
         <div id="diff-summary" class="diff-summary"></div>
-        <div class="diff-filter-row">
-          <strong>变化清单</strong>
-          <select id="diff-filter">
-            <option value="all">全部变化</option>
-            <option value="added">新增节点</option>
-            <option value="removed">删除节点</option>
-            <option value="title">标题</option>
-            <option value="move">移动</option>
-            <option value="order">同级顺序</option>
-            <option value="note">备注</option>
-            <option value="chapter">章节</option>
-            <option value="image">图片</option>
-            <option value="shape">样式</option>
-            <option value="edge-added">新增连线</option>
-            <option value="edge-removed">删除连线</option>
-            <option value="edge-label">连线标签</option>
-            <option value="reroute">改道</option>
-          </select>
-        </div>
-        <div class="diff-layout">
-          <div id="diff-canvas" aria-label="版本差异画布"></div>
-          <div id="diff-list" aria-label="版本差异清单"></div>
-        </div>
       </section>
     </dialog>
     <dialog id="viewer"><img alt="节点配图"/></dialog>

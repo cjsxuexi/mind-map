@@ -42,6 +42,8 @@ export type DiffChange = {
   id: string
   kind: DiffKind
   uid?: string
+  from?: string
+  to?: string
   message: string
   before?: string
   after?: string
@@ -346,7 +348,7 @@ export function compareMaps(
     kind: DiffKind,
     uid: string | undefined,
     message: string,
-    values: Partial<Pick<DiffChange, 'before' | 'after' | 'beforePath' | 'afterPath'>> = {}
+    values: Partial<Pick<DiffChange, 'before' | 'after' | 'beforePath' | 'afterPath' | 'from' | 'to'>> = {}
   ) => {
     const id = kind + ':' + (uid || 'edge') + ':' + changes.length
     changes.push({ id, kind, ...(uid ? { uid } : {}), message, ...values })
@@ -413,6 +415,8 @@ export function compareMaps(
     removedEdges.delete(edgeKey(oldEdge))
     addedEdges.delete(edgeKey(newEdge))
     add('edge-label', oldEdge.from, '连线标签变化', {
+      from: newEdge.from,
+      to: newEdge.to,
       before: oldEdge.from + ' → ' + oldEdge.to + (oldEdge.label ? ' · ' + oldEdge.label : ''),
       after: newEdge.from + ' → ' + newEdge.to + (newEdge.label ? ' · ' + newEdge.label : '')
     })
@@ -431,14 +435,16 @@ export function compareMaps(
     removedEdges.delete(edgeKey(oldEdge))
     addedEdges.delete(edgeKey(newEdge))
     add('reroute', reroute.from, '显式改道', {
+      from: reroute.from,
+      to: reroute.newTo,
       before: reroute.from + ' → ' + reroute.oldTo,
       after: reroute.from + ' → ' + reroute.newTo
     })
   }
   for (const edge of removedEdges.values())
-    add('edge-removed', edge.from, '删除连线', { before: edge.from + ' → ' + edge.to + (edge.label ? ' · ' + edge.label : '') })
+    add('edge-removed', edge.from, '删除连线', { from: edge.from, to: edge.to, before: edge.from + ' → ' + edge.to + (edge.label ? ' · ' + edge.label : '') })
   for (const edge of addedEdges.values())
-    add('edge-added', edge.from, '新增连线', { after: edge.from + ' → ' + edge.to + (edge.label ? ' · ' + edge.label : '') })
+    add('edge-added', edge.from, '新增连线', { from: edge.from, to: edge.to, after: edge.from + ' → ' + edge.to + (edge.label ? ' · ' + edge.label : '') })
 
   const summary = emptySummary()
   for (const change of changes) summary[change.kind]++

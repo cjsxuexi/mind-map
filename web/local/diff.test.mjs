@@ -67,6 +67,8 @@ test('aligns nodes by UID and reports title, move, add, delete, note, chapter, i
   assert.equal(report.summary.move, 1)
   assert.equal(report.summary.added, 1)
   assert.equal(report.summary.removed, 1)
+  assert.equal(report.changes.find(change => change.kind === 'reroute')?.from, 'a')
+  assert.equal(report.changes.find(change => change.kind === 'reroute')?.to, 'b')
   assert.equal(report.nodes.find(node => node.uid === 'a-child').changeIds.some(id => id.startsWith('added:') || id.startsWith('removed:')), false)
   assert.equal(report.nodes.find(node => node.uid === 'a-child').before.parentUid, 'a')
   assert.equal(report.nodes.find(node => node.uid === 'a-child').after.parentUid, 'c')

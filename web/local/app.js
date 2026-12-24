@@ -3,6 +3,7 @@ import { graph } from './graph.ts'
 import { readView, configureView, memberHeading } from './view.ts'
 import { icons } from './icons.js'
 import { showWiki } from './wiki-panel.ts'
+import { saveWikiSnapshot, showWikiImpact } from './wiki-impact-panel.ts'
 import {
   checkPublished,
   clearLink,
@@ -970,6 +971,37 @@ on('saveAs', () => save(true))
 on('fork', () => save(true, true))
 on('export', () => download(doc, suggest()))
 on('legacy', () => save(true, false, true))
+function wikiBindings() {
+  const mapId = meta(doc)?.mapId
+  if (typeof mapId !== 'string' || !mapId) throw Error('当前导图缺少稳定 mapId')
+  return rows(doc).flatMap(({ node, uid }) =>
+    (Array.isArray(node.data.wikiRefs) ? node.data.wikiRefs : []).map(ref => ({
+      mapId,
+      nodeUid: uid,
+      ref
+    }))
+  )
+}
+on('snapshot', async () => {
+  if (!ready()) return
+  await saveWikiSnapshot(wikiBindings(), toast)
+  $('menu').hidden = true
+})
+on('impact', async () => {
+  if (!doc) return
+  const bindings = wikiBindings()
+  await showWikiImpact(
+    bindings,
+    uid => {
+      if (!idx.has(uid)) return toast('节点已不在当前导图中：' + uid)
+      selected = uid
+      showInfo()
+      paint()
+    },
+    toast
+  )
+  $('menu').hidden = true
+})
 on('restore', () => {
   if (!ready()) return
   const draft = JSON.parse(localStorage.getItem(draftKey) || 'null')

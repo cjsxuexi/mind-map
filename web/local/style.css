@@ -775,6 +775,39 @@ body:has(.link-error) :is(aside, .toolbar, #hud, #save, #more) {
 .wiki-picker {
   width: min(90vw, 620px);
 }
+.wiki-impact {
+  width: min(92vw, 760px);
+}
+.impact-body {
+  max-height: 68dvh;
+  overflow: auto;
+}
+.impact-card {
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #f7fafc;
+}
+.impact-card > strong,
+.impact-card > small {
+  display: block;
+}
+.impact-card > small {
+  color: var(--muted);
+  margin-top: 4px;
+}
+.impact-uids,
+.impact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.impact-uids button[data-pending='true'] {
+  border-color: #cb7907;
+  color: #8c5005;
+}
 .wiki-results {
   margin-top: 10px;
   max-height: 52dvh;

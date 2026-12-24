@@ -21,6 +21,7 @@ import {
   showTargets,
   updateTargets
 } from './map-link-panel.ts'
+import { openDiffPanel } from './diff-panel.ts'
 import {
   prepare,
   project,
@@ -605,6 +606,7 @@ on('validate', async () => {
   if (!doc) return toast('请先打开一份导图')
   showValidation(await inspectMap(doc), true)
 })
+on('compare', () => openDiffPanel())
 new ResizeObserver(() => {
   if (engine) {
     engine.resize()

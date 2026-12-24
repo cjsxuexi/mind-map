@@ -37,6 +37,7 @@
         ><button id="export">下载完整 .smm</button
         ><button id="restore">恢复本地草稿</button>
         ><button id="validate">校验当前导图</button>
+        <button id="compare" data-icon="branch">版本差异</button>
         <button id="candidate">打开 AI 候选…</button
         ><a id="editor" href="./editor/" target="_blank" rel="noopener"
           >原版 Web 编辑器 ↗</a
@@ -144,6 +145,66 @@
       </div>
       <p id="validation-state"></p>
       <div id="validation-list"></div>
+    </dialog>
+    <dialog id="diff">
+      <div class="dialog-head">
+        <strong>导图版本差异审阅</strong>
+        <button id="diff-close" type="button" data-icon="close" title="关闭"></button>
+      </div>
+      <div class="diff-tabs">
+        <button id="diff-files-tab" class="active" type="button">选择两个文件</button>
+        <button id="diff-git-tab" type="button">指定 Git 版本</button>
+      </div>
+      <section id="diff-files-mode" class="diff-source">
+        <div class="diff-file-pickers">
+          <div>
+            <strong>基线文件</strong>
+            <button id="diff-before-file" type="button">选择 .smm</button>
+            <input id="diff-before-input" type="file" hidden accept=".smm,.json" />
+            <small id="diff-before-name">未选择</small>
+          </div>
+          <span>→</span>
+          <div>
+            <strong>当前文件</strong>
+            <button id="diff-after-file" type="button">选择 .smm</button>
+            <input id="diff-after-input" type="file" hidden accept=".smm,.json" />
+            <small id="diff-after-name">未选择</small>
+          </div>
+        </div>
+      </section>
+      <section id="diff-git-mode" class="diff-source" hidden>
+        <label>导图<select id="diff-map"></select></label>
+        <label>基线 ref<input id="diff-from" value="HEAD~1" placeholder="例如 HEAD~1 或提交号" /></label>
+        <label>当前 ref<input id="diff-to" value="HEAD" placeholder="例如 HEAD 或提交号" /></label>
+        <button id="diff-git-compare" class="primary" type="button">读取并比较</button>
+      </section>
+      <p id="diff-status" class="diff-status">分别选择基线和当前 .smm 文件</p>
+      <section id="diff-result" hidden>
+        <div id="diff-summary" class="diff-summary"></div>
+        <div class="diff-filter-row">
+          <strong>变化清单</strong>
+          <select id="diff-filter">
+            <option value="all">全部变化</option>
+            <option value="added">新增节点</option>
+            <option value="removed">删除节点</option>
+            <option value="title">标题</option>
+            <option value="move">移动</option>
+            <option value="order">同级顺序</option>
+            <option value="note">备注</option>
+            <option value="chapter">章节</option>
+            <option value="image">图片</option>
+            <option value="shape">样式</option>
+            <option value="edge-added">新增连线</option>
+            <option value="edge-removed">删除连线</option>
+            <option value="edge-label">连线标签</option>
+            <option value="reroute">改道</option>
+          </select>
+        </div>
+        <div class="diff-layout">
+          <div id="diff-canvas" aria-label="版本差异画布"></div>
+          <div id="diff-list" aria-label="版本差异清单"></div>
+        </div>
+      </section>
     </dialog>
     <dialog id="viewer"><img alt="节点配图"/></dialog>
     <div id="toast" role="status" hidden></div>

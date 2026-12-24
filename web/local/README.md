@@ -85,6 +85,17 @@ node check.cjs path\to\map.smm --wiki-index path\to\wiki-index.json --json
 
 `--config-dir` 会读取该目录下 `.run/local.json` 并生成当前 Wiki 标题索引。也可以通过 `--wiki-index` 传入浏览器同样的 `{ "chapters": [...] }` 索引。没有索引时状态为「未核验」，引用文件未授权或未登记时为「未授权或未索引」，索引中的唯一标题全部匹配时为「已验证」。规则编号以 `MAP`、`NODE`、`UID`、`EDGE`、`IMG`、`WIKI` 开头，`smm.schema.json` 是可关联编辑器的本地完整文件 Schema，服务也通过 `/schema.json` 提供。
 
+## 版本差异审阅
+
+在右上角菜单选择「版本差异」，可以分别选择基线和当前 `.smm` 文件，也可以选择本机已登记的导图并填写两个 Git 版本。两种入口都会经过同一套 UID 比较逻辑，结果包含节点、路径、备注、章节、图片、形状和关系变化。
+
+- 比较前会要求两份文件使用相同的 `mmMeta.mapId`。缺少图 ID、重复 UID 或缺少基线时会停止，不会猜测同名节点。
+- 节点按 UID 对齐。移动子树只报告移动的根节点，后代仍保持原 UID。标题、同级顺序、备注、Wiki 章节、图片内容和形状分别列出。
+- 图片按内容摘要比较，因此仅替换 `imgMap` 键不会产生业务差异。画布位置、缩放、折叠和视图状态会被忽略。
+- 没有稳定边 ID 时，连线增删分开列出。`root.data.mmMeta.reroutes` 中记录明确的 `{ from, oldTo, newTo, label? }` 操作时，报告会合并为改道并展示旧、新去向。
+
+也可以在本目录运行命令行报告。输入文件时使用 `node diff.cjs before.smm after.smm --json`。对已登记的导图使用 `node diff.cjs --map name.smm --from HEAD~1 --to HEAD --json`。命令只读源文件和 Git 对象，不会写回导图。
+
 ## 运行与停用
 
 在本目录用 Windows PowerShell 操作。服务仅监听 `127.0.0.1`。不要将目录挂到公开站点。

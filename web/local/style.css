@@ -306,6 +306,11 @@
   stroke-width: 4 !important;
   opacity: 1 !important;
 }
+#canvas .edge-label.diff-change-highlight {
+  fill: #a34f0c;
+  font-weight: 700;
+  filter: drop-shadow(0 1px 2px #d1781688);
+}
 #canvas .wire.diff-change-related {
   stroke: #d7a12c !important;
   stroke-width: 2.8 !important;

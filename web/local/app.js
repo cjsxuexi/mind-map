@@ -26,6 +26,12 @@ import {
   compareDiffRef
 } from './diff-panel.ts'
 import {
+  diffEdgeMatches,
+  readableDiffCode,
+  readableDiffNode,
+  readableDiffValue
+} from './diff-view.ts'
+import {
   prepare,
   project,
   meta,
@@ -342,11 +348,11 @@ function paintDiffHighlight() {
   for (const wire of document.querySelectorAll('#canvas [data-from][data-to]')) {
     const from = wire.dataset.from
     const to = wire.dataset.to
+    const highlighted = !!from && !!to && !!highlight?.edge &&
+      diffEdgeMatches(highlight.edge, from, to)
     wire.classList.toggle(
       'diff-change-highlight',
-      !!highlight?.edge &&
-        from === highlight.edge.from &&
-        to === highlight.edge.to
+      highlighted
     )
     wire.classList.toggle(
       'diff-change-related',
@@ -905,10 +911,15 @@ function showDiffChanges(report) {
     const row = el('button', null, 'diff-change ' + change.kind)
     const path = change.beforePath || change.afterPath
     const anchorUid = change.uid ? diffAnchor(report, change.uid) : null
+    const nodeName = uid => readableDiffNode(uid, id => {
+      const item = idx.get(id)
+      return item ? label(item.node) : id
+    })
     row.append(
       el('strong', (diffKindLabel[change.kind] || change.kind) + ' · ' + change.message),
-      el('code', change.uid || '关系变化'),
-      el('span', (change.before || '（无）') + '  →  ' + (change.after || '（无）')),
+      el('code', readableDiffCode(change, nodeName)),
+      el('span', readableDiffValue(change.before || '（无）', nodeName) + '  → ' +
+        readableDiffValue(change.after || '（无）', nodeName)),
       el('small', path ? path.join(' / ') : '关系变化')
     )
     row.onclick = () => {

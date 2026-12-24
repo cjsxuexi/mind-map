@@ -682,28 +682,15 @@ aside {
 .diff-pane-head h1 {
   margin: 0 0 4px;
 }
-.diff-pane-head p,
-.diff-ref-box small {
+.diff-pane-head p {
   color: var(--muted);
   font-size: 12px;
   margin: 0;
 }
-.diff-ref-box {
-  margin: 14px 0 10px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fbfdfe;
-}
-.diff-ref-box label {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-  margin-bottom: 5px;
-}
 .diff-ref-row {
   display: flex;
   gap: 8px;
+  margin: 14px 0 10px;
 }
 .diff-ref-row input {
   min-width: 0;

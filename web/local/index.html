@@ -121,22 +121,18 @@
         <div id="diffPane" hidden>
           <div class="diff-pane-head">
             <h1>版本差异</h1>
-            <p>当前编辑器内容与 Git 最新提交的差异</p>
+            <p>当前编辑器内容与指定commitID的差异</p>
           </div>
-          <div class="diff-ref-box">
-            <label for="diff-ref">基线 ref</label>
-            <div class="diff-ref-row">
-              <select id="diff-ref-preset" aria-label="选择当前文档的 Git 提交">
-                <option value="">选择提交</option>
-                <option value="current">当前提交（current）</option>
-                <option value="last">上次提交（last）</option>
-              </select>
-              <input id="diff-ref" value="HEAD" placeholder="HEAD 或提交号" />
-              <button id="diff-ref-compare" class="primary" type="button">比较</button>
-            </div>
-            <small id="diff-current-name">当前未提交内容</small>
+          <div class="diff-ref-row">
+            <select id="diff-ref-preset" aria-label="Git commit">
+              <option value="" hidden></option>
+              <option value="current">current</option>
+              <option value="last">last</option>
+            </select>
+            <input id="diff-ref" value="HEAD" placeholder="commitID" />
+            <button id="diff-ref-compare" class="primary" type="button">比较</button>
           </div>
-          <p id="diff-status" class="diff-status">当前未提交内容将与最新提交比较</p>
+          <p id="diff-status" class="diff-status">当前编辑器内容与指定commitID的差异</p>
           <div id="diff-summary" class="diff-summary"></div>
           <div id="all" hidden></div>
         </div>

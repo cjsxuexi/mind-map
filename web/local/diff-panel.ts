@@ -26,14 +26,10 @@ function setStatus(message: string, error = false) {
 
 function renderGitRefPresets() {
   const select = $('diff-ref-preset') as HTMLSelectElement
-  const current = select.options[1]
-  const last = select.options[2]
-  current.textContent = refs.current
-    ? `当前提交（current · ${refs.current}）`
-    : '当前提交（current · 不可用）'
-  last.textContent = refs.last
-    ? `上次提交（last · ${refs.last}）`
-    : '上次提交（last · 不可用）'
+  const current = select.querySelector('option[value="current"]') as HTMLOptionElement
+  const last = select.querySelector('option[value="last"]') as HTMLOptionElement
+  current.textContent = 'current'
+  last.textContent = 'last'
   current.disabled = !refs.current
   last.disabled = !refs.last
 }
@@ -90,7 +86,7 @@ export function resetDiff() {
   current = null
   report = undefined
   renderSummary()
-  setStatus('当前未提交内容将与最新提交比较')
+  setStatus("当前编辑器内容与指定commitID的差异")
   options.onReport?.(undefined)
 }
 
@@ -103,7 +99,6 @@ export function openDiffPanel(value: unknown, name: string, nextOptions: DiffPan
   ;($('diff-ref-preset') as HTMLSelectElement).value = ''
   refs = { current: null, last: null }
   renderGitRefPresets()
-  $('diff-current-name').textContent = name || '当前编辑器内容（未提交）'
   resetDiff()
   void loadGitRefs(mapName)
 }

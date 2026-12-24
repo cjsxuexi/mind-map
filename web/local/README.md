@@ -85,6 +85,17 @@ node check.cjs path\to\map.smm --wiki-index path\to\wiki-index.json --json
 
 `--config-dir` 会读取该目录下 `.run/local.json` 并生成当前 Wiki 标题索引。也可以通过 `--wiki-index` 传入浏览器同样的 `{ "chapters": [...] }` 索引。没有索引时状态为「未核验」，引用文件未授权或未登记时为「未授权或未索引」，索引中的唯一标题全部匹配时为「已验证」。规则编号以 `MAP`、`NODE`、`UID`、`EDGE`、`IMG`、`WIKI` 开头，`smm.schema.json` 是可关联编辑器的本地完整文件 Schema，服务也通过 `/schema.json` 提供。
 
+## 版本差异审阅
+
+在右侧切换「版本差异」标签，当前编辑器内容会与输入框中的指定 commitID 比较。下拉框只提供 `current` 和 `last` 两个快捷值，也可以手动输入分支名、tag 或 commitID。结果包含节点、路径、备注、章节、图片、形状和关系变化。
+
+- 比较前会要求两份文件使用相同的 `mmMeta.mapId`。缺少图 ID、重复 UID 或缺少基线时会停止，不会猜测同名节点。
+- 节点按 UID 对齐。移动子树只报告移动的根节点，后代仍保持原 UID。标题、同级顺序、备注、Wiki 章节、图片内容和形状分别列出。
+- 图片按内容摘要比较，因此仅替换 `imgMap` 键不会产生业务差异。画布位置、缩放、折叠和视图状态会被忽略。
+- 没有稳定边 ID 时，连线增删分开列出。`root.data.mmMeta.reroutes` 中记录明确的 `{ from, oldTo, newTo, label? }` 操作时，报告会合并为改道并展示旧、新去向。
+
+也可以在本目录运行命令行报告。输入文件时使用 `node diff.cjs before.smm after.smm --json`。对已登记的导图使用 `node diff.cjs --map name.smm --from HEAD~1 --to HEAD --json`。命令只读源文件和 Git 对象，不会写回导图。
+
 ## 运行与停用
 
 在本目录用 Windows PowerShell 操作。服务仅监听 `127.0.0.1`。不要将目录挂到公开站点。
@@ -137,3 +148,28 @@ node plugins/wiki-map/tools/mind.mjs get $file system-dev
 The server keeps opened text in memory and publishes diagnostics on open and change. It reuses `validator.ts` rule codes and paths, resolves UID definitions, returns UID references and inbound relationship targets, and jumps from a `wikiRefs[].heading` value to an authorized Wiki heading. Positions use LSP UTF-16 offsets, so Chinese text and emoji retain the correct locations.
 
 The server only reads configured Wiki files from `.run/local.json`. Missing configuration, denied directories, unavailable Wiki indexing, malformed JSON, or incomplete input leave the source buffer untouched. Structural diagnostics continue without Wiki data, with `smm.schema.json` available as the editor fallback when the LSP is disabled.
+## 受控只读阅读件
+
+`share.cjs` 从审阅过的完整 `.smm` 生成独立离线阅读包。阅读包保留节点 UID、备注、内嵌图片、隐藏分支和获准的 Wiki 出处，入口没有编辑、写回、外部 AI 或外链资源加载。包内只保存来源提交哈希和相对章节信息，不保存源文件盘符。
+
+```powershell
+node share.cjs create source.smm reader-review-1 `
+  --version review-1 `
+  --commit 0123456789abcdef `
+  --read-token reader-token `
+  --edit-token editor-token `
+  --wiki-ref wiki:domain/architecture.md#2.1 系统边界总图
+```
+
+阅读包生成后，打开 `index.html#access=reader-token`。凭据只用于入口校验，包本身应放在原有文件或站点权限范围内。未获准的凭据只能看到拒绝页，包构建会拒绝绝对路径、外部 URL、未获准 Wiki 引用和个人复习字段。
+
+编辑者提交候选 JSON，候选只包含 UID、旧值、新值和理由，不覆盖源图。审核人采用后生成新的版本目录，旧目录仍可从原提交重建。
+
+```powershell
+node share.cjs candidate reader-review-1/reader-package.json request.json candidate.json `
+  --editor-token editor-token --author colleague
+node share.cjs approve reader-review-1/reader-package.json candidate.json reader-review-2 `
+  --reviewer reviewer --review-token editor-token --version review-2 --commit fedcba9876543210
+```
+
+验证阅读包使用 `npm run verify:reader`，它会在 `file://` 干净浏览器中检查授权、搜索、折叠、图片、章节复制和无外部网络请求。

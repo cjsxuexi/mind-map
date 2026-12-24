@@ -90,9 +90,9 @@
         </div>
       </section>
       <aside>
-        <div class="tabs">
-          <button id="details" class="active">节点详情</button
-          ><button id="edges">全部连线</button>
+        <div class="tabs" role="tablist" aria-label="导图视图">
+          <button id="overviewTab" role="tab" aria-selected="true">全图概览</button>
+          <button id="diffTab" role="tab" aria-selected="false">版本差异</button>
         </div>
         <div id="info">
           <div id="crumb"></div>
@@ -120,7 +120,24 @@
           </div>
           <div id="relations"></div>
         </div>
-        <div id="all" hidden></div>
+        <div id="diffPane" hidden>
+          <div class="diff-pane-head">
+            <h1>版本差异</h1>
+            <p>当前编辑器内容与指定commitID的差异</p>
+          </div>
+          <div class="diff-ref-row">
+            <select id="diff-ref-preset" aria-label="Git commit">
+              <option value="" hidden></option>
+              <option value="current">current</option>
+              <option value="last">last</option>
+            </select>
+            <input id="diff-ref" value="HEAD" placeholder="commitID" />
+            <button id="diff-ref-compare" class="primary" type="button">比较</button>
+          </div>
+          <p id="diff-status" class="diff-status">当前编辑器内容与指定commitID的差异</p>
+          <div id="diff-summary" class="diff-summary"></div>
+          <div id="all" hidden></div>
+        </div>
       </aside>
     </main>
     <dialog id="dialog"

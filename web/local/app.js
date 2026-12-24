@@ -23,6 +23,17 @@ import {
   updateTargets
 } from './map-link-panel.ts'
 import {
+  openDiffPanel,
+  compareDiffRef,
+  selectDiffPreset
+} from './diff-panel.ts'
+import {
+  diffEdgeMatches,
+  readableDiffCode,
+  readableDiffNode,
+  readableDiffValue
+} from './diff-view.ts'
+import {
   prepare,
   project,
   meta,
@@ -160,7 +171,9 @@ let graphMode,
   example
 let saving = false,
   cacheError = false,
-  version = 0
+  version = 0,
+  sidebarTab = 'overview',
+  diffHighlight = null
 function dirty() {
   return saved !== doc
 }
@@ -263,6 +276,9 @@ function openDoc(
     : '为 ' + name + ' 生成整图或节点链接'
   $('search').value = ''
   $('hits').hidden = true
+  clearDiffChanges()
+  openDiffPanel(doc, filename, { onReport: showDiffChanges })
+  setSidebarTab('overview')
   draw()
   showInfo()
   status()
@@ -309,6 +325,8 @@ function step(delta) {
 function refresh() {
   idx = indexMap(doc)
   edges = connections(doc)
+  openDiffPanel(doc, filename, { onReport: showDiffChanges })
+  clearDiffChanges()
   if (targets.size)
     showTargets($('linkTargets'), targets, idx, navigate, exitTargets)
   if (!idx.has(selected)) selected = doc.root.data.uid
@@ -320,16 +338,47 @@ function refresh() {
   showInfo()
   remember()
 }
+function paintDiffHighlight() {
+  const highlight = diffHighlight
+  const uids = highlight?.uids || new Set()
+  const related = highlight?.related || new Set()
+  for (const node of document.querySelectorAll('#canvas [data-uid]')) {
+    const uid = node.dataset.uid
+    node.classList.toggle('diff-change-highlight', uids.has(uid))
+    node.classList.toggle('diff-change-related', related.has(uid))
+  }
+  for (const wire of document.querySelectorAll('#canvas [data-from][data-to]')) {
+    const from = wire.dataset.from
+    const to = wire.dataset.to
+    const highlighted = !!from && !!to && !!highlight?.edge &&
+      diffEdgeMatches(highlight.edge, from, to)
+    wire.classList.toggle(
+      'diff-change-highlight',
+      highlighted
+    )
+    wire.classList.toggle(
+      'diff-change-related',
+      uids.has(from) && related.has(to) || uids.has(to) && related.has(from)
+    )
+  }
+}
 function paint() {
   if (targets.size) updateTargets($('linkTargets'), selected)
   if (graphMode) {
-    $('stats').textContent = engine.highlight(selected, targets)
+    const activeSelection = sidebarTab === 'diff' ? '' : selected
+    $('stats').textContent = engine.highlight(activeSelection, targets)
     for (const b of $('legend').children)
       b.classList.toggle('active', b.dataset.group === selected)
     $('graphHint').textContent =
       selected === doc.root.data.uid
         ? '点选节点查看上下游 · 拖动调整位置'
         : '点击空白处或按 Esc 显示全部'
+    for (const wire of document.querySelectorAll('#canvas [data-from][data-to]'))
+      wire.classList.toggle(
+        'diff-change-highlight',
+        false
+      )
+    paintDiffHighlight()
     return
   }
   let count = 0
@@ -339,12 +388,16 @@ function paint() {
     const group = n.group?.node
     if (group?.isConnected) {
       group.dataset.uid = n.uid
-      group.classList.toggle('chosen', selected === n.uid)
+      group.classList.toggle(
+        'chosen',
+        sidebarTab !== 'diff' && selected === n.uid
+      )
       group.classList.toggle('wiki-target', targets.has(n.uid))
     }
     n.children?.forEach(mark)
   }
   engine.renderer.getAllRenderRoot().forEach(mark)
+  paintDiffHighlight()
   $('stats').textContent =
     count + ' / ' + idx.size + ' 节点　·　' + edges.length + ' 条关系'
   $('scale').textContent = Math.round(engine.view.scale * 100) + '%'
@@ -362,9 +415,15 @@ function draw(previous = null) {
       idx,
       edges,
       root,
-      choose: id => pick(id, id !== root),
+      choose: id => {
+        if (sidebarTab === 'diff') {
+          selected = id
+          paint()
+        } else pick(id, id !== root)
+      },
       edit: id => {
-        pick(id, true)
+        if (sidebarTab === 'diff') selected = id
+        else pick(id, true)
         editNode()
       },
       scaleChanged: s => {
@@ -455,10 +514,16 @@ function draw(previous = null) {
   engine.on('node_click', (n, e) => {
     if (e.detail === 2) {
       if (e.target.closest('image')) preview()
-      else editNode()
+      else {
+        if (sidebarTab === 'diff') selected = n.uid
+        editNode()
+      }
       return
     }
-    pick(n.uid, true)
+    if (sidebarTab === 'diff') {
+      selected = n.uid
+      paint()
+    } else pick(n.uid, true)
   })
   engine.on('expand_btn_click', node => {
     if (node.getData('expand')) collapsed.delete(node.uid)
@@ -513,10 +578,10 @@ function snapshot() {
     view: engine.view.getTransformData()
   }
 }
-function pick(id, open = false) {
+function pick(id, open = false, keepChanges = false) {
   selected = id
   if (open) sidebar.hidden = false
-  showInfo()
+  showInfo(keepChanges)
   status()
   paint()
 }
@@ -606,6 +671,17 @@ on('validate', async () => {
   if (!doc) return toast('请先打开一份导图')
   showValidation(await inspectMap(doc), true)
 })
+on('overviewTab', () => {
+  diffHighlight = null
+  setSidebarTab('overview')
+  showInfo(true)
+})
+on('diffTab', () => {
+  if (!doc) return toast('请先打开一份导图')
+  setSidebarTab('diff')
+})
+on('diff-ref-compare', () => compareDiffRef())
+on('diff-ref-preset', () => selectDiffPreset())
 new ResizeObserver(() => {
   if (engine) {
     engine.resize()
@@ -649,12 +725,20 @@ $('search').onkeydown = e => {
       .querySelector('button')
       ?.click()
 }
-function tab(all) {
-  $('details').classList.toggle('active', !all)
-  $('edges').classList.toggle('active', all)
-  $('info').hidden = all
-  $('all').hidden = !all
+function showDetailsPane() {
+  setSidebarTab('overview')
   sidebar.scrollTop = 0
+}
+function setSidebarTab(tab) {
+  sidebarTab = tab
+  const overview = tab === 'overview'
+  $('info').hidden = !overview
+  $('diffPane').hidden = overview
+  $('overviewTab').setAttribute('aria-selected', String(overview))
+  $('diffTab').setAttribute('aria-selected', String(!overview))
+  $('overviewTab').classList.toggle('active', overview)
+  $('diffTab').classList.toggle('active', !overview)
+  if (engine && (!graphMode || typeof engine.highlight === 'function')) paint()
 }
 function chip(id) {
   const b = button(idx.has(id) ? label(idx.get(id).node) : id, () =>
@@ -690,8 +774,8 @@ function relation(e, id) {
   }
   return div
 }
-function showInfo() {
-  tab(false)
+function showInfo(keepChanges = false) {
+  if (!keepChanges) showDetailsPane()
   const { node, path, parent } = idx.get(selected),
     d = node.data
   $('crumb').textContent = path.slice(0, -1).join('  /  ') || '全图概览'
@@ -755,36 +839,102 @@ function showInfo() {
     list.append(el('h3', '原图文字'), el('div', d.sourceText))
   icons()
 }
-on('details', showInfo)
-on('edges', () => {
-  tab(true)
-  const filter = el('input'),
-    list = el('div')
-  filter.placeholder = '按起点、终点或协议过滤'
-  $('all').replaceChildren(
-    el('small', '共 ' + edges.length + ' 条　→ 单向　↔ 双向　⇢ 虚线'),
-    filter,
-    list
-  )
-  filter.oninput = () => {
-    const val = filter.value.toLowerCase()
-    list.replaceChildren()
-    edges
-      .filter(e =>
-        [
-          e.from,
-          e.to,
-          e.label,
-          ...[e.from, e.to].map(k => idx.get(k)?.node.data.text)
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(val)
-      )
-      .forEach(e => list.append(relation(e)))
+const diffKindLabel = {
+  added: '新增节点',
+  removed: '删除节点',
+  title: '标题变化',
+  move: '节点移动',
+  order: '同级顺序',
+  note: '备注变化',
+  chapter: '章节引用',
+  image: '图片变化',
+  shape: '样式变化',
+  'edge-added': '新增连线',
+  'edge-removed': '删除连线',
+  'edge-label': '连线标签',
+  reroute: '改道'
+}
+function clearDiffChanges() {
+  diffHighlight = null
+  $('all').replaceChildren()
+  $('all').hidden = true
+  $('diff-summary').replaceChildren()
+}
+function diffAnchor(report, uid) {
+  let node = report.nodes.find(item => item.uid === uid)
+  const seen = new Set()
+  while (node && !seen.has(node.uid)) {
+    seen.add(node.uid)
+    if (idx.has(node.uid)) return node.uid
+    const parentUid = node.after?.parentUid || node.before?.parentUid
+    node = report.nodes.find(item => item.uid === parentUid)
   }
-  filter.oninput()
-})
+  return doc.root.data.uid
+}
+function focusDiffChange(change, anchorUid) {
+  const uids = new Set()
+  const related = new Set()
+  if (anchorUid && idx.has(anchorUid)) uids.add(anchorUid)
+  for (const uid of [change.from, change.to])
+    if (uid && idx.has(uid)) uids.add(uid)
+  for (const edge of edges) {
+    if (!uids.has(edge.from) && !uids.has(edge.to)) continue
+    if (!uids.has(edge.from)) related.add(edge.from)
+    if (!uids.has(edge.to)) related.add(edge.to)
+  }
+  diffHighlight = {
+    uids,
+    related,
+    edge: change.from && change.to
+      ? { from: change.from, to: change.to }
+      : null
+  }
+  if (anchorUid && idx.has(anchorUid)) {
+    if (graphMode) engine?.reveal?.(anchorUid)
+    else {
+      const node = engine?.renderer?.findNodeByUid(anchorUid)
+      if (node && engine.view.scale < 0.78) {
+        engine.view.setScale(0.95)
+        engine.renderer.moveNodeToCenter(node)
+      }
+    }
+  }
+  paint()
+}
+function showDiffChanges(report) {
+  if (!report) return clearDiffChanges()
+  setSidebarTab('diff')
+  const list = $('all')
+  list.replaceChildren()
+  list.append(
+    el('h3', '版本变化 · ' + report.summary.total),
+    el('small', '点击变化高亮对应节点或连线')
+  )
+  for (const change of report.changes) {
+    const row = el('button', null, 'diff-change ' + change.kind)
+    const path = change.beforePath || change.afterPath
+    const anchorUid = change.uid ? diffAnchor(report, change.uid) : null
+    const nodeName = uid => readableDiffNode(uid, id => {
+      const item = idx.get(id)
+      return item ? label(item.node) : id
+    })
+    row.append(
+      el('strong', (diffKindLabel[change.kind] || change.kind) + ' · ' + change.message),
+      el('code', readableDiffCode(change, nodeName)),
+      el('span', readableDiffValue(change.before || '（无）', nodeName) + '  → ' +
+        readableDiffValue(change.after || '（无）', nodeName)),
+      el('small', path ? path.join(' / ') : '关系变化')
+    )
+    row.onclick = () => {
+      document.querySelectorAll('.diff-change.active').forEach(item => item.classList.remove('active'))
+      row.classList.add('active')
+      focusDiffChange(change, anchorUid)
+    }
+    list.append(row)
+  }
+  list.hidden = false
+  sidebar.scrollTop = 0
+}
 
 function dialog(title, fields, apply) {
   $('caption').textContent = title

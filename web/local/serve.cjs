@@ -3,6 +3,7 @@ const path = require('node:path')
 const http = require('node:http')
 const { mapFiles } = require('./local-files.ts')
 const { serveWiki } = require('./wiki-server.ts')
+const { readGitMap, gitRefs } = require('./git-source.ts')
 const log = message =>
   fs.appendFileSync(
     path.join(__dirname, '.run/web.log'),
@@ -69,6 +70,27 @@ const server = http.createServer((req, res) => {
     if (raw === '/maps') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
       return end(200, JSON.stringify([...mapFiles(__dirname).keys()].sort()))
+    }
+    if (raw === '/git-map') {
+      const query = new URL(req.url, 'http://' + host).searchParams
+      const map = query.get('map')
+      const ref = query.get('ref')
+      if (!map || !ref || query.getAll('map').length !== 1 || query.getAll('ref').length !== 1)
+        return end(400, '需要导图别名和 Git 版本')
+      const file = mapFiles(__dirname).get(map)
+      if (!file) return end(404, '未找到登记的导图')
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      return end(200, readGitMap(file, ref))
+    }
+    if (raw === '/git-refs') {
+      const query = new URL(req.url, 'http://' + host).searchParams
+      const map = query.get('map')
+      if (!map || query.getAll('map').length !== 1)
+        return end(400, '需要导图别名')
+      const file = mapFiles(__dirname).get(map)
+      if (!file) return end(404, '未找到登记的导图')
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      return end(200, JSON.stringify(gitRefs(file)))
     }
     let file = Object.hasOwn(routes, raw)
       ? path.resolve(__dirname, routes[raw])

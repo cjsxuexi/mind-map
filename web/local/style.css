@@ -53,6 +53,133 @@
   cursor: pointer;
   outline: none;
 }
+.flowchart {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.flowchart:active {
+  cursor: grabbing;
+}
+.flow-node {
+  cursor: pointer;
+  outline: none;
+}
+.flow-shape {
+  fill: #fff;
+  stroke: #6c9bad;
+  stroke-width: 1.8;
+  vector-effect: non-scaling-stroke;
+}
+.flow-node[data-uid^='route-'] .flow-shape {
+  fill: #fbfdff;
+}
+.flow-node.chosen .flow-shape {
+  fill: #e5f7f3;
+  stroke: #087e78;
+  stroke-width: 2.8;
+}
+.flow-node.near .flow-shape {
+  fill: #f3fbfb;
+  stroke: #3aa49a;
+}
+.flow-node.wiki-target .flow-shape {
+  fill: #fff8e7;
+  stroke: #cb7907;
+  stroke-width: 2.8;
+}
+.flow-node.dim:not(:hover, :focus-visible) {
+  opacity: 0.25;
+}
+.flow-node-text {
+  fill: #203d55;
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.flow-edge {
+  fill: none;
+  stroke: #7d9eaf;
+  stroke-width: 1.8;
+  marker-end: url(#flow-tip);
+  vector-effect: non-scaling-stroke;
+  transition: opacity 0.15s, stroke 0.15s, stroke-width 0.15s;
+}
+.flow-edge.lit {
+  stroke: #087e78;
+  stroke-width: 2.8;
+}
+.flow-edge.dim {
+  opacity: 0.18;
+}
+.flow-mode .flow-node-text {
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+}
+.flow-mode #flowControls {
+  display: block;
+}
+.flow-mode .tools {
+  padding-block: 10px;
+}
+.flow-controls {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8fbfc;
+  padding: 8px;
+  margin-top: 10px;
+}
+.flow-controls h3 {
+  margin: 0 0 6px;
+}
+.flow-controls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.flow-controls select {
+  min-width: 0;
+  flex: 1;
+}
+.flow-controls button {
+  margin-top: 7px;
+  width: 100%;
+  color: var(--green);
+  background: #fff;
+}
+.rel-path {
+  display: block;
+  color: #71879a;
+  font-size: 11px;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rel-body {
+  min-width: 0;
+  flex: 1;
+}
+.rel-actions {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.rel-actions button {
+  min-height: 22px;
+  padding: 1px 5px;
+  font-size: 11px;
+  color: #537083;
+  background: #f1f6f8;
+}
+.rel-actions button:last-child {
+  color: #b0524c;
+}
+.flow-mode #relations > button {
+  background: var(--wash);
+}
 .point text {
   font-size: 14px;
   fill: #203d55;

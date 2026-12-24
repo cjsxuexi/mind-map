@@ -1,0 +1,85 @@
+{
+  "layout": "logicalStructure",
+  "theme": { "template": "default", "config": {} },
+  "root": {
+    "data": {
+      "uid": "flow-start",
+      "text": "开始查验",
+      "role": "topic",
+      "shape": "roundedRectangle",
+      "mmMeta": {
+        "formatVersion": 1,
+        "mapId": "decision",
+        "title": "重发、查结果与重试",
+        "direction": "TD",
+        "groups": 0,
+        "sourceCount": 6,
+        "edges": [
+          { "from": "flow-start", "to": "flow-decision", "label": "", "kind": "-->" },
+          { "from": "flow-decision", "to": "flow-resend", "label": "是，重发", "kind": "-->" },
+          { "from": "flow-decision", "to": "flow-result", "label": "否，直接查", "kind": "-->" },
+          { "from": "flow-resend", "to": "flow-merge", "label": "重发后", "kind": "-->" },
+          { "from": "flow-result", "to": "flow-merge", "label": "原请求后", "kind": "-->" },
+          { "from": "flow-merge", "to": "flow-end", "label": "完成", "kind": "-->" },
+          { "from": "flow-merge", "to": "flow-decision", "label": "失败，重试", "kind": "-.->" }
+        ]
+      }
+    },
+    "children": [
+      {
+        "data": {
+          "uid": "flow-decision",
+          "text": "需要重发？",
+          "role": "decision",
+          "flowShape": "compact-diamond",
+          "shape": "diamond",
+          "note": "条件出口保留在关系标签中。"
+        },
+        "children": [
+          {
+            "data": {
+              "uid": "flow-resend",
+              "text": "重发请求",
+              "role": "topic",
+              "flowShape": "rounded-rectangle",
+              "shape": "roundedRectangle"
+            },
+            "children": [
+              {
+                "data": {
+                  "uid": "flow-merge",
+                  "text": "汇流",
+                  "role": "merge",
+                  "flowShape": "rounded-rectangle",
+                  "shape": "roundedRectangle"
+                },
+                "children": [
+                  {
+                    "data": {
+                      "uid": "flow-end",
+                      "text": "结束",
+                      "role": "end",
+                      "flowShape": "rounded-rectangle",
+                      "shape": "roundedRectangle"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "data": {
+              "uid": "flow-result",
+              "text": "查结果",
+              "role": "decision",
+              "flowShape": "compact-diamond",
+              "shape": "diamond"
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

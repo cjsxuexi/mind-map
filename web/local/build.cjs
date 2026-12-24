@@ -16,6 +16,14 @@ const paths = [
   path.resolve(__dirname, '../../../../mind-map/web/node_modules')
 ]
 fs.mkdirSync(path.join(__dirname, '.run', 'maps'), { recursive: true })
+const sampleDir = path.join(__dirname, 'samples')
+if (fs.existsSync(sampleDir)) {
+  for (const file of fs.readdirSync(sampleDir)) {
+    if (!file.endsWith('.smm')) continue
+    const target = path.join(__dirname, '.run', 'maps', file)
+    if (!fs.existsSync(target)) fs.copyFileSync(path.join(sampleDir, file), target)
+  }
+}
 const original = fs.readFileSync(
   path.resolve(__dirname, '../../index.html'),
   'utf8'

@@ -107,14 +107,16 @@ export function duplicate(doc, id) {
   return copy.data.uid
 }
 // In the decision-tree conversion only, parentage also defines the route.
-export function syncParent(doc, node, parent) {
+export function syncParent(doc, node, parent, previousParent) {
   const m = meta(doc)
   if (m.direction !== 'TD' || m.groups !== 0 || !Array.isArray(m.edges)) return
   const to = node.data.uid,
     from = parent.data.uid
   const tag = node.data.incoming?.label || ''
   node.data.incoming = { from, label: tag }
-  const edge = m.edges.find(e => e.to === to)
+  const edge = m.edges.find(
+    e => e.to === to && (!previousParent || e.from === previousParent.data.uid)
+  )
   if (edge) edge.from = from
   else m.edges.push({ from, to, label: tag, kind: '-->' })
 }
@@ -126,7 +128,7 @@ export function moveNode(doc, id, dest) {
   parent.children.splice(parent.children.indexOf(node), 1)
   const next = idx.get(dest).node
   ;(next.children ??= []).push(node)
-  syncParent(doc, node, next)
+  syncParent(doc, node, next, parent)
 }
 export function imageUrl(doc, d) {
   const src = doc.root.data.imgMap?.[d.image] || d.image
@@ -165,6 +167,14 @@ export function connections(doc) {
 }
 export function project(doc, focus, collapsed) {
   const source = focus ? indexMap(doc).get(focus).node : doc.root
+  const shape = data => {
+    if (data.flowShape === 'diamond') return 'diamond'
+    if (data.flowShape === 'compact-diamond') return 'compactDiamond'
+    if (data.flowShape === 'rounded-rectangle') return 'roundedRectangle'
+    if (data.shape === 'diamond' || data.shape === 'roundedRectangle')
+      return data.shape
+    return data.role === 'decision' ? 'compactDiamond' : undefined
+  }
   function show(node) {
     const d = node.data
     const data = {
@@ -179,6 +189,8 @@ export function project(doc, focus, collapsed) {
     }
     if (d.dir === 'left' || d.dir === 'right') data.dir = d.dir
     if (d.fontWeight === 'bold') data.fontWeight = d.fontWeight
+    const nodeShape = shape(d)
+    if (nodeShape) data.shape = nodeShape
     const url = imageUrl(doc, d)
     if (url) {
       data.image = url

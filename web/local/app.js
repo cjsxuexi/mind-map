@@ -1,6 +1,17 @@
 import MindMap from '../../simple-mind-map/index.js'
 import { graph } from './graph.ts'
+import { flowchart } from './flowchart.ts'
 import { readView, configureView, memberHeading } from './view.ts'
+import {
+  edgePath,
+  flowShape,
+  incoming,
+  nodePath,
+  outgoing,
+  removeFlowEdge,
+  setFlowShape,
+  updateFlowEdge
+} from './flow.ts'
 import { icons } from './icons.js'
 import { showWiki } from './wiki-panel.ts'
 import {
@@ -71,6 +82,7 @@ window.matchMedia('(max-width: 760px)').addEventListener('change', e => {
 const draftKey = 'map-local-draft-v1'
 let targets = new Set()
 let graphMode,
+  flowMode,
   doc,
   idx,
   edges,
@@ -157,9 +169,10 @@ function openDoc(
   if (!link) clearLink(sample)
   doc = item.doc
   graphMode = view.graph
+  flowMode = view.flow
   idx = view.idx
   edges = view.edges
-  configureView(graphMode)
+  configureView(graphMode, flowMode)
   document.title = (meta(doc).title || label(doc.root)) + ' · 图迹'
   targets = new Set(link?.ids)
   selected = link?.ids[0] ?? doc.root.data.uid
@@ -260,6 +273,11 @@ function paint() {
         : '点击空白处或按 Esc 显示全部'
     return
   }
+  if (flowMode) {
+    $('stats').textContent = engine.highlight(selected, targets)
+    $('scale').textContent = Math.round(engine.view.scale * 100) + '%'
+    return
+  }
   let count = 0
   function mark(n) {
     if (!n) return
@@ -310,6 +328,24 @@ function draw(previous = null) {
     const hint = el('span')
     hint.id = 'graphHint'
     $('legend').append(hint)
+    paint()
+    return
+  }
+  if (flowMode) {
+    engine = flowchart({
+      canvas: $('canvas'),
+      idx,
+      edges,
+      root: doc.root.data.uid,
+      choose: id => pick(id, true),
+      edit: id => {
+        pick(id, true)
+        editNode()
+      },
+      scaleChanged: s => {
+        $('scale').textContent = Math.round(s * 100) + '%'
+      }
+    })
     paint()
     return
   }
@@ -451,7 +487,7 @@ function pick(id, open = false) {
 function navigate(id) {
   let row = idx.get(id)
   if (!row) return toast('未找到该节点')
-  if (graphMode) {
+  if (graphMode || flowMode) {
     pick(id, true)
     engine.reveal(id)
     return
@@ -592,26 +628,140 @@ function chip(id) {
   }
   return b
 }
-function relation(e, id) {
+function relation(e, id, edgeIndex, editable = false) {
   const div = el('div', null, 'rel'),
-    out = e.from === id
-  const mark = e.kind === '<-->' ? '↔' : e.kind === '-.->' ? '⇢' : '→'
+    out = e.from === id,
+    target = out ? e.to : e.from,
+    mark = e.kind === '<-->' ? '↔' : e.kind === '-.->' ? '⇢' : '→'
   if (id) {
     div.title = mark === '↔' ? '双向' : out ? '从当前节点发出' : '指向当前节点'
-    div.append(
+    const body = el('div', null, 'rel-body')
+    body.append(
       el(
         'span',
         (out ? mark : mark === '↔' ? '↔' : mark === '⇢' ? '⇠' : '←') +
           ' ' +
           (e.label || '')
       ),
-      chip(out ? e.to : e.from)
+      chip(target),
+      el('small', '路径：' + nodePath(idx, target), 'rel-path')
     )
+    div.append(body)
+    if (editable && edgeIndex !== undefined) {
+      const actions = el('span', null, 'rel-actions')
+      actions.append(
+        button('编辑', () => editFlowEdge(edgeIndex)),
+        button('删除', () => deleteFlowEdge(edgeIndex))
+      )
+      div.append(actions)
+    }
   } else {
     div.append(chip(e.from), el('span', mark), chip(e.to))
     if (e.label) div.append(el('small', e.label))
   }
   return div
+}
+
+function flowNodeOptions() {
+  return [...idx.values()]
+    .filter(r => !['overview', 'group'].includes(r.node.data.role || ''))
+    .map(r => [r.path.join(' / ') + ' · ' + label(r.node), r.uid])
+}
+
+function edgeDialog(index = -1) {
+  const old = index >= 0 ? edges[index] : null
+  const options = flowNodeOptions()
+  const first = options[0]?.[1] || selected
+  dialog(
+    old ? '编辑流程关系' : '添加流程关系',
+    [
+      ['from', '起点', old?.from || selected || first],
+      ['to', '终点', old?.to || first],
+      [
+        'kind',
+        '方向',
+        [
+          ['单向 →', '-->'],
+          ['虚线 ⇢', '-.->'],
+          ['双向 ↔', '<-->']
+        ].map(([name, value]) => [name, value])
+      ],
+      ['label', '条件或说明', old?.label || '']
+    ],
+    (from, to, kind, text) => {
+      const next = { from, to, kind, label: text.trim() }
+      if (old && (old.from !== from || old.to !== to)) {
+        const before = edgePath(idx, old)
+        const after = edgePath(idx, next)
+        if (
+          !confirm(
+            '即将改道这条关系。\n\n原路径：' +
+              before +
+              '\n新路径：' +
+              after +
+              '\n\n只会修改当前关系，其他同端点条件保持不变。继续？'
+          )
+        )
+          return
+      }
+      commit(nextDoc => updateFlowEdge(nextDoc, index, next))
+    }
+  )
+  const from = $('from'),
+    to = $('to')
+  for (const control of [from, to]) {
+    control.replaceChildren()
+    for (const [name, value] of options) control.add(new Option(name, value))
+    control.value = control.id === 'from' ? old?.from || selected : old?.to || first
+  }
+  $('kind').value = old?.kind || '-->'
+}
+
+function editFlowEdge(index) {
+  if (!flowMode) return
+  edgeDialog(index)
+}
+
+function deleteFlowEdge(index) {
+  const edge = edges[index]
+  if (!edge) return toast('关系已不存在，请重新打开详情')
+  if (
+    !confirm(
+      '即将删除这条关系。\n\n路径：' +
+        edgePath(idx, edge) +
+        '\n条件：' +
+        (edge.label || '无') +
+        '\n\n删除前会保留其他并行关系。继续？'
+    )
+  )
+    return
+  commit(nextDoc => removeFlowEdge(nextDoc, index))
+}
+
+function flowControls() {
+  const box = $('flowControls')
+  box.replaceChildren()
+  if (!flowMode) return
+  const panel = el('div', null, 'flow-controls')
+  panel.append(el('h3', '流程节点'))
+  const labelEl = el('label', '判断框样式')
+  const select = el('select')
+  for (const [name, value] of [
+    ['标准菱形', 'diamond'],
+    ['紧凑菱形', 'compact-diamond'],
+    ['圆角矩形', 'rounded-rectangle']
+  ])
+    select.add(new Option(name, value))
+  select.value = flowShape(idx.get(selected).node.data)
+  select.onchange = safe(() =>
+    commit(nextDoc => {
+      setFlowShape(indexMap(nextDoc).get(selected).node.data, select.value)
+    })
+  )
+  labelEl.append(select)
+  panel.append(labelEl)
+  panel.append(button('添加条件关系', () => edgeDialog(), 'branch'))
+  box.append(panel)
 }
 function showInfo() {
   tab(false)
@@ -621,6 +771,7 @@ function showInfo() {
   $('title').textContent = label(node)
   $('uid').textContent = selected
   $('note').textContent = d.note || '暂无备注'
+  flowControls()
   showWiki($('refs'), d.wikiRefs, !!focus, toast, refs => {
     if (focus || idx.get(selected)?.node.data !== d) return
     commit(next => {
@@ -644,24 +795,41 @@ function showInfo() {
   ).disabled = !!focus
   const list = $('relations')
   list.replaceChildren()
-  const adjacent = edges.filter(e => e.from === selected || e.to === selected)
-  if (adjacent.length) {
+  const incomingEdges = edges
+    .map((edge, index) => ({ edge, index }))
+    .filter(({ edge }) => incoming(edge, selected))
+  const outgoingEdges = edges
+    .map((edge, index) => ({ edge, index }))
+    .filter(({ edge }) => outgoing(edge, selected))
+  if (incomingEdges.length || outgoingEdges.length) {
     const chain = button('查看链路图', () => network(selected), 'branch')
-    if (graphMode && engine.nodes.has(selected)) {
+    if ((graphMode || flowMode) && engine.nodes.has(selected)) {
       const title = el('div', null, 'rel-title')
       title.append(
         el(
           'h3',
-          '相邻节点 · ' +
-            engine.nodes.get(selected).neighbors.size +
+          (graphMode
+            ? '相邻节点 · ' + engine.nodes.get(selected).neighbors.size
+            : '入边 · ' + incomingEdges.length + '　出边 · ' + outgoingEdges.length) +
             '　关系 · ' +
-            adjacent.length
+            (new Set([...incomingEdges, ...outgoingEdges].map(x => x.index)).size)
         ),
         chain
       )
       list.append(title)
-    } else list.append(el('h3', '上下游 · ' + adjacent.length), chain)
-    adjacent.forEach(e => list.append(relation(e, selected)))
+    } else list.append(el('h3', '上下游 · ' + (incomingEdges.length + outgoingEdges.length)), chain)
+    if (incomingEdges.length) {
+      list.append(el('h3', '入边 · ' + incomingEdges.length))
+      incomingEdges.forEach(({ edge, index }) =>
+        list.append(relation(edge, selected, index, flowMode))
+      )
+    }
+    if (outgoingEdges.length) {
+      list.append(el('h3', '出边 · ' + outgoingEdges.length))
+      outgoingEdges.forEach(({ edge, index }) =>
+        list.append(relation(edge, selected, index, flowMode))
+      )
+    }
   } else if (graphMode && engine.nodes.has(selected)) {
     list.append(el('h3', '原图未标注关联关系'))
   } else if (node.children?.length) {
@@ -715,17 +883,18 @@ function dialog(title, fields, apply) {
   for (const [id, caption, value] of fields) {
     const tag = Array.isArray(value)
       ? 'select'
-      : id === 'memo'
+      : ['memo', 'label'].includes(id)
       ? 'textarea'
       : 'input'
     const control = el(tag)
     control.id = id
     const l = el('label', caption)
     l.htmlFor = id
-    if (tag === 'select')
+    if (tag === 'select') {
       for (const [name, id] of value) control.add(new Option(name, id))
-    else control.value = value
-    if (id !== 'memo') control.required = true
+      control.value = value[0]?.[1] || ''
+    } else control.value = value
+    if (!['memo', 'label'].includes(id)) control.required = true
     $('fields').append(l, control)
   }
   $('form').onsubmit = safe(e => {
@@ -1047,7 +1216,8 @@ on('candidate', async () => {
 })
 for (const [name, caption, icon] of [
   ['01-system.smm', '系统边界', 'branch'],
-  ['02-route.smm', '查验路线', 'route']
+  ['02-route.smm', '查验路线', 'route'],
+  ['03-decision.smm', '流程判断', 'route']
 ]) {
   const b = button(caption, () => sample(name), icon)
   b.dataset.name = name

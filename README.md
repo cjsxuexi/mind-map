@@ -1,93 +1,80 @@
-<h1 align="center">Simple mind map | 思绪思维导图</h1>
+# 图迹 · 本地思维导图使用指南
 
-[![npm-version](https://img.shields.io/npm/v/simple-mind-map)](https://www.npmjs.com/package/simple-mind-map)
-![npm download](https://img.shields.io/npm/dm/simple-mind-map)
-[![GitHub issues](https://img.shields.io/github/issues/wanglin2/mind-map)](https://github.com/wanglin2/mind-map/issues)
-![license](https://img.shields.io/npm/l/express.svg)
-[![GitHub stars](https://img.shields.io/github/stars/wanglin2/mind-map)](https://github.com/wanglin2/mind-map/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/wanglin2/mind-map)](https://github.com/wanglin2/mind-map/network/members)
+用图迹在浏览器里整理思维导图、追踪系统之间的关系，或从节点复制 Wiki 章节链接。导图保存在你选择的 `.smm` 文件里。
 
-[English](./README_EN.md) | 中文
+服务已启动时，直接打开 [本机工作台](http://127.0.0.1:18088/)。有 `.smm` 文件就点右上角 **打开**，从零开始就点 **… → 新建导图**。要导入 XMind 或 Markdown，先用 [原版 Web 编辑器](http://127.0.0.1:18088/editor/)。
 
-> 一个强大的 Web 思维导图库和思维导图软件。
+## 首次启动
 
-本项目包含两部分：开源的JavaScript库和闭源的客户端软件。
+准备好 Node.js 24 和桌面版 Chrome 或 Edge。在仓库根目录打开 Windows PowerShell，逐行执行以下命令。若某一步报错，先解决错误再继续。
 
-# 库、Web
+```powershell
+npm.cmd ci --prefix simple-mind-map --no-audit --no-fund
+npm.cmd ci --prefix web --no-audit --no-fund
+Set-Location web/local
+npm.cmd ci --no-audit --no-fund
+npm.cmd run build
+node serve.cjs
+```
 
-> 即本仓库中的代码，目前已停止维护。
+保持窗口打开，访问 [工作台](http://127.0.0.1:18088/)。终端没有输出时，可打开 [健康检查](http://127.0.0.1:18088/health) 确认是否显示 `pid` 和 `uptime`。用完后先保存文件，再回到终端按 `Ctrl+C` 停止服务。下次只需在 `web/local` 运行 `node serve.cjs`。
 
-- 一个 `js` 思维导图库，不依赖任何框架，可以用来快速完成 Web 思维导图产品的开发。
+> **首次打开提示「文件不可用，请检查 /maps/01-system.smm」时**，直接点 **打开** 或 **… → 新建导图** 即可。仓库不附带本机样图。
 
->  开发文档：[https://wanglin2.github.io/mind-map-docs/](https://wanglin2.github.io/mind-map-docs/)
+端口被占用时，在启动前执行 `$env:MAP_PORT = '18100'`，并把访问地址中的端口改成同一个空闲端口。如需关闭终端后继续运行，参见 [Windows 计划任务的启动与停用](web/local/README.md#运行与停用)。
 
-- 一个 Web 思维导图，基于思维导图库、`Vue2.x`、`ElementUI` 开发，支持操作电脑本地文件，可以当做一个在线版思维导图应用使用，也可以自部署和二次开发。
+## 新建一张图，保存后再打开
 
-> 在线地址：[https://web.sxmind.cn/](https://web.sxmind.cn/)
+1. 点右上角 **… → 新建导图**，输入根节点标题「项目复盘」，点 **确定**。
+2. 选中「项目复盘」，在右侧 **节点详情** 点 **子节点**。标题填「下一步」，备注填「周五前确认负责人」，点 **确定**。
+3. 双击节点可改标题和备注。要配图，选中节点后点 **添加图片** 或按 `Ctrl+V` 粘贴截图。单张限 8 MB，支持 PNG、JPEG、GIF 和 WebP。
+4. 点 **保存** 或按 `Ctrl+S`，选一个新文件名，如 `项目复盘.smm`。确认顶部显示「已保存」。如果浏览器只触发了下载，先在下载目录确认文件。下载不会更新原文件。
+5. 点 **打开**，选择刚保存的文件。按 `/` 搜索「下一步」，点中结果，在右侧核对备注和配图。遇到同名节点，按结果中的完整路径区分，也可以直接搜索完整节点 ID（UID）。
 
-了解更多信息：[README](./README_MORE_ZH.md)。
+## 浏览导图与关系图
 
-# 客户端、插件
+工作台按文件内容自动选择视图。两种视图都能拖动画布空白处平移、滚轮缩放，找不到内容时点右下角 **适应画布**。
 
-> 客户端和插件代码不开源，正在积极开发维护中。
+| 想做什么 | 操作 |
+| --- | --- |
+| 只看一个分支 | 在导图里选节点，点 **聚焦**。聚焦时只读，点 **返回** 恢复原视图。用 **层级** 控制展开深度。 |
+| 调整导图结构 | 把节点拖到新的父节点上，或在 **节点详情** 中点 **移动分支**、**复制分支**。用 `Ctrl+Z` 撤销，`Ctrl+Y` 重做。 |
+| 追踪上下游 | 在关系图里点节点，沿高亮连线查看方向和标签。点右侧相邻节点继续追踪，或点 **链路** 查看局部关系。按 `Esc` 取消高亮。 |
+| 查某个协议 | 在 **全部连线** 输入协议、起点或终点。关系图中拖动节点只临时调整位置，点 **适应画布** 可恢复布局。 |
+| 找到 Wiki 出处 | 节点有章节引用时，点备注下方带书本图标的章节名，复制 `[[路径#章节]]`，粘贴到对应的 Wiki 笔记中。 |
 
-产品官网：[https://sxmind.cn/](https://sxmind.cn/)
+本机配置了样图时，可点 [系统边界](http://127.0.0.1:18088/) 试用关系图，或点 [查验路线](http://127.0.0.1:18088/?map=route) 试用导图。两者分别读取 `web/local/.run/maps/` 中的 `01-system.smm` 和 `02-route.smm`，用这两个入口打开后，首次保存需另选新文件。
 
-## 思绪思维导图客户端
+## 保存文件、另存副本和恢复草稿
 
-本地化存储，隐私优先，数据安全，软件无需联网即可使用！
+- **继续编辑原图**　用 **打开** 选择文件，改完点 **保存**。如果提示旧图升级，确认后只在内存中补齐 ID 和版本，保存时另选新文件。
+- **保留评审版本**　点 **… → 另存评审副本**，保留图 ID，写入成功后继续编辑副本。若提示文件已被外部修改，先这样保留自己的改动，再打开磁盘上的版本核对。
+- **从模板另起一张图**　点 **… → 复制为新图**，生成新的图 ID。当前画面仍是原图，要编辑新图需重新打开它。
+- **只下载备份**　点 **… → 下载完整 .smm**。即使正在聚焦，也会下载整张图。下载不会清除当前的「未保存」状态。
+- **找回未保存的内容**　用同一浏览器回到相同地址和端口，点 **… → 恢复本地草稿**，找回后另存。浏览器最多缓存最近一份草稿，有效期 24 小时，大图可能超出容量。
 
-- [x] 1.支持创建无限数量的文件、节点（自由节点）；支持创建使用模板；
-- [x] 2.提供丰富的设置：基础设置、自定义字体/快捷键/右键菜单/图标、图床配置、AI配置、webdav云同步配置等等，可玩性很高；
-- [x] 3.支持思维导图、逻辑结构图、目录组织图、组织结构图、时间轴、鱼骨图、表格等多种结构类型；
-- [x] 4.内置上百个丰富好看的主题，也支持自定义主题及AI生成主题；
-- [x] 5.节点支持添加文本、图片、链接、图标、备注、附件、标签、概要节点、关联线、外框、标记、待办、描述、编号、数学公式等丰富内容；
-- [x] 6.支持导入XMind、FreeMind、Markdown、Txt、Xlsx等格式文件；支持导出为PNG、XMind、SVG、PDF、Markdown、Txt、Xlsx、FreeMind、Mermaid、Html等格式；
-- [x] 7.丰富的样式设置：文字、边框、背景、形状、线条、内外边距、图片标签布局等等；
-- [x] 8.支持历史版本管理、演示模式、AI生成、手绘风格、大纲编辑、水印、滚动条、同级节点对齐、小地图、进入指定节点、彩虹线条、节点双向链接、搜索替换等等实用有趣的功能；
+## 导入 XMind 或 Markdown，导出图片
 
-支持Windows、Mac及Linux系统；支持中文简体、繁體中文、English、Tiếng Việt、Русский、日本語、한국어、Deutsch、Français、Português语言。
+1. 打开 [原版 Web 编辑器](http://127.0.0.1:18088/editor/)。首次出现客户端下载提示时，点右上角 **×** 关闭。导入前先导出当前要保留的内容。
+2. 点 **导入 → 选取文件**，选择 `.xmind` 或 `.md`，点 **确定**。如果出现画布列表，选择要导入的画布。
+3. 核对层级、图片和备注。点 **导出 → 思绪文件**，保持勾选「是否包含主题、结构等配置数据」，导出 `.smm` 后回到工作台点 **打开**。只需分享图片时，在导出窗口选 **图片** 或 **SVG**。
 
-下载地址：[Github](https://github.com/wanglin2/mind-map/releases)、[百度网盘](https://pan.baidu.com/s/1ofqTlLmRZNREBC5Tl1gC_w?pwd=qba2)、[夸克网盘](https://pan.quark.cn/s/70aaaa0e95a1)、[微软应用商店](https://apps.microsoft.com/detail/9p58vg94khcq?hl=zh-CN&gl=CN)
+工作台以纯文本显示标题，改写富文本标题会丢失该标题的格式。需要保留富文本或检查复杂排版时，用原版编辑器打开副本。原版编辑器不会同步维护图迹的扩展关系。
 
-> 如果在macOS上安装后无法打开，报错**不受信任**或者**移到垃圾箱**，执行下面命令后再启动即可：
-> ``` shell
-> sudo xattr -d com.apple.quarantine /Applications/思绪思维导图.app
-> ```
+## 在 Obsidian 中使用
 
-![](./assets/client/client1.png)
+在桌面端按 [个人思维导图插件指南](plugin/README.md#安装) 安装并启用插件，在库内新建或打开 `.smm.md`。这种文件包含专用的 Markdown 区段，不能直接把 `.smm` 改名使用。
 
-![](./assets/client/client2.png)
+## 用 AI 提议修改（可选）
 
-![](./assets/client/client3.png)
+网页不会自动调用模型。按 [本地 Codex 插件说明](web/local/README.md#codex-cli-插件) 配置 `wiki-map`，将练习文件复制到 `web/local/.run/`。在 `web/local` 运行 `.\codex-local.cmd`，试着提出下面的请求。
 
-![](./assets/client/client4.png)
+> 在 `.run/项目复盘.smm` 里找「下一步」，先列出路径和 UID。等我确认后，只把该节点的备注改成「周四前确认负责人」，另存为 `.run/maps/review.smm`，保留原文件。
 
-![](./assets/client/client5.png)
+回到工作台，点 **… → 打开 AI 候选…**，选择 `review.smm`。按 UID 核对节点、备注和相邻关系，确认后再保存到新文件。候选放在其他目录时，用 **打开** 选择即可。
 
-![](./assets/client/client6.png)
+只在获准的环境和模型中使用公司资料。服务仅监听本机，`.run/maps/` 里的 `.smm` 仍可由本机其他进程读取。
 
-## Obsidian插件
+---
 
-下载地址：[Github](https://github.com/wanglin2/obsidian-simplemindmap/releases)
-
-![](./assets/ob/ob1.png)
-
-![](./assets/ob/ob2.png)
-
-![](./assets/ob/ob3.png)
-
-![](./assets/ob/ob4.png)
-
-![](./assets/ob/ob5.png)
-
-## UTools插件
-
-已上架[uTools](https://www.u.tools/)插件应用市场，可直接在`uTools`插件应用市场中搜索`思绪`进行安装，也可以直接访问该地址：[主页](https://www.u-tools.cn/plugins/detail/%E6%80%9D%E7%BB%AA%E6%80%9D%E7%BB%B4%E5%AF%BC%E5%9B%BE/)，点击右侧的【启动】按钮进行安装。
-
-## 技能
-
-一个可以让AI生成可交互可编辑思维导图HTML的技能。
-
-地址：[https://github.com/wanglin2/simple-mind-map-creator](https://github.com/wanglin2/simple-mind-map-creator)
-
+本项目基于 Simple Mind Map。参见 [分支来源](FORK.md)、[MIT 许可证](LICENSE) 和 [插件第三方声明](plugin/THIRD_PARTY_NOTICES.md)。

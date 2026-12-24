@@ -23,7 +23,8 @@ import {
 } from './map-link-panel.ts'
 import {
   openDiffPanel,
-  compareDiffRef
+  compareDiffRef,
+  selectDiffPreset
 } from './diff-panel.ts'
 import {
   diffEdgeMatches,
@@ -679,6 +680,7 @@ on('diffTab', () => {
   setSidebarTab('diff')
 })
 on('diff-ref-compare', () => compareDiffRef())
+on('diff-ref-preset', () => selectDiffPreset())
 new ResizeObserver(() => {
   if (engine) {
     engine.resize()

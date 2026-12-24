@@ -709,6 +709,10 @@ aside {
   min-width: 0;
   flex: 1;
 }
+.diff-ref-row select {
+  min-width: 0;
+  max-width: 48%;
+}
 .diff-ref-row button {
   flex: none;
 }

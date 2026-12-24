@@ -12,14 +12,34 @@ function repoFor(file: string) {
   }).trim()
 }
 
-export function readGitMap(file: string, ref: string) {
-  if (!path.isAbsolute(file) || !file.endsWith('.smm')) throw Error('Git 导图路径无效')
-  if (!allowedRef.test(ref) || ref.startsWith('-') || ref.includes('..')) throw Error('Git 版本标识无效')
+function gitPath(file: string) {
+  if (!path.isAbsolute(file) || !file.endsWith('.smm'))
+    throw Error('Git 导图路径无效')
   const absolute = fs.realpathSync.native(file)
   const root = fs.realpathSync.native(repoFor(absolute))
   const relative = path.relative(root, absolute).replaceAll(path.sep, '/')
   if (!relative || relative.startsWith('../') || relative.includes('/../'))
     throw Error('导图必须位于 Git 仓库内')
+  return { root, relative }
+}
+
+export function gitRefs(file: string) {
+  const { root, relative } = gitPath(file)
+  const output = execFileSync(
+    'git',
+    ['-C', root, 'log', '-2', '--format=%H', '--', relative],
+    { encoding: 'utf8', windowsHide: true }
+  )
+    .trim()
+    .split(/\r?\n/)
+    .filter(Boolean)
+  return { current: output[0] ?? null, last: output[1] ?? null }
+}
+
+export function readGitMap(file: string, ref: string) {
+  const { root, relative } = gitPath(file)
+  if (!allowedRef.test(ref) || ref.startsWith('-') || ref.includes('..'))
+    throw Error('Git 版本标识无效')
   const spec = ref + ':' + relative
   try {
     return execFileSync(

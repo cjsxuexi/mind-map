@@ -126,6 +126,11 @@
           <div class="diff-ref-box">
             <label for="diff-ref">基线 ref</label>
             <div class="diff-ref-row">
+              <select id="diff-ref-preset" aria-label="选择当前文档的 Git 提交">
+                <option value="">选择提交</option>
+                <option value="current">当前提交（current）</option>
+                <option value="last">上次提交（last）</option>
+              </select>
               <input id="diff-ref" value="HEAD" placeholder="HEAD 或提交号" />
               <button id="diff-ref-compare" class="primary" type="button">比较</button>
             </div>

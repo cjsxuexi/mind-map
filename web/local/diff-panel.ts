@@ -2,6 +2,7 @@ import { compareMaps, DiffInputError } from './diff.ts'
 import type { DiffReport } from './diff.ts'
 
 type Source = { label: string; value: unknown }
+type GitRefs = { current: string | null; last: string | null }
 type DiffPanelOptions = {
   onReport?: (report: DiffReport | undefined) => void
 }
@@ -14,11 +15,54 @@ let baseline: Source | null = null
 let current: Source | null = null
 let report: DiffReport | undefined
 let options: DiffPanelOptions = {}
+let refs: GitRefs = { current: null, last: null }
+let refsRequest = 0
 
 function setStatus(message: string, error = false) {
   const target = $('diff-status')
   target.textContent = message
   target.classList.toggle('error', error)
+}
+
+function renderGitRefPresets() {
+  const select = $('diff-ref-preset') as HTMLSelectElement
+  const current = select.options[1]
+  const last = select.options[2]
+  current.textContent = refs.current
+    ? `当前提交（current · ${refs.current}）`
+    : '当前提交（current · 不可用）'
+  last.textContent = refs.last
+    ? `上次提交（last · ${refs.last}）`
+    : '上次提交（last · 不可用）'
+  current.disabled = !refs.current
+  last.disabled = !refs.last
+}
+
+async function loadGitRefs(map: string) {
+  const request = ++refsRequest
+  refs = { current: null, last: null }
+  renderGitRefPresets()
+  if (!map) return
+  try {
+    const response = await fetch('./git-refs?map=' + encodeURIComponent(map))
+    const body = await response.text()
+    if (!response.ok) throw Error(body || '无法读取当前文档的 Git 提交')
+    const value = JSON.parse(body) as Partial<GitRefs>
+    if (request !== refsRequest) return
+    refs = {
+      current: typeof value.current === 'string' ? value.current : null,
+      last: typeof value.last === 'string' ? value.last : null
+    }
+    renderGitRefPresets()
+    const input = $('diff-ref') as HTMLInputElement
+    if (refs.current) {
+      input.value = refs.current
+      ;($('diff-ref-preset') as HTMLSelectElement).value = 'current'
+    }
+  } catch {
+    if (request !== refsRequest) return
+    renderGitRefPresets()
+  }
 }
 
 function renderSummary() {
@@ -55,9 +99,13 @@ export function openDiffPanel(value: unknown, name: string, nextOptions: DiffPan
   draft = { label: '当前未提交内容', value }
   mapName = name || ''
   const input = $('diff-ref') as HTMLInputElement
-  if (!input.value.trim()) input.value = 'HEAD'
+  input.value = 'HEAD'
+  ;($('diff-ref-preset') as HTMLSelectElement).value = ''
+  refs = { current: null, last: null }
+  renderGitRefPresets()
   $('diff-current-name').textContent = name || '当前编辑器内容（未提交）'
   resetDiff()
+  void loadGitRefs(mapName)
 }
 
 async function readGitVersion(map: string, ref: string): Promise<Source> {
@@ -86,4 +134,10 @@ export async function compareDiffRef() {
   } catch (error) {
     showError(error)
   }
+}
+
+export function selectDiffPreset() {
+  const preset = ($('diff-ref-preset') as HTMLSelectElement).value
+  const ref = preset === 'current' ? refs.current : preset === 'last' ? refs.last : null
+  if (ref) ($('diff-ref') as HTMLInputElement).value = ref
 }

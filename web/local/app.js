@@ -787,10 +787,21 @@ function clearDiffChanges() {
   $('all').hidden = true
   $('info').hidden = false
 }
-function focusDiffChange(change) {
-  if (change.uid && idx.has(change.uid)) {
-    pick(change.uid, true, true)
-    engine?.reveal?.(change.uid)
+function diffAnchor(report, uid) {
+  let node = report.nodes.find(item => item.uid === uid)
+  const seen = new Set()
+  while (node && !seen.has(node.uid)) {
+    seen.add(node.uid)
+    if (idx.has(node.uid)) return node.uid
+    const parentUid = node.after?.parentUid || node.before?.parentUid
+    node = report.nodes.find(item => item.uid === parentUid)
+  }
+  return doc.root.data.uid
+}
+function focusDiffChange(change, anchorUid) {
+  if (anchorUid && idx.has(anchorUid)) {
+    pick(anchorUid, true, true)
+    engine?.reveal?.(anchorUid)
   }
   diffEdge = change.from && change.to ? { from: change.from, to: change.to } : null
   paint()
@@ -806,13 +817,14 @@ function showDiffChanges(report) {
   for (const change of report.changes) {
     const row = el('button', null, 'diff-change ' + change.kind)
     const path = change.beforePath || change.afterPath
+    const anchorUid = change.uid ? diffAnchor(report, change.uid) : null
     row.append(
       el('strong', (diffKindLabel[change.kind] || change.kind) + ' · ' + change.message),
       el('code', change.uid || '关系变化'),
       el('span', (change.before || '（无）') + '  →  ' + (change.after || '（无）')),
       el('small', path ? path.join(' / ') : '关系变化')
     )
-    row.onclick = () => focusDiffChange(change)
+    row.onclick = () => focusDiffChange(change, anchorUid)
     list.append(row)
   }
   $('info').hidden = true

@@ -129,3 +129,29 @@ node plugins/wiki-map/tools/mind.mjs get $file system-dev
 ```
 
 只在新配置或插件更新时按 [插件文档](https://developers.openai.com/codex/plugins/build) 重新注册本地目录和安装插件。在本目录执行 `.\codex-local.cmd plugin marketplace add .` 和 `.\codex-local.cmd plugin add wiki-map@mind-local`。安装后使用的是缓存副本。技能文件详见 `plugins/wiki-map/skills/wiki-map/SKILL.md`。解析只覆盖本次两种 Mermaid 写法，不能推断未声明的箭头或发起自动发布。
+
+## 受控只读阅读件
+
+`share.cjs` 从审阅过的完整 `.smm` 生成独立离线阅读包。阅读包保留节点 UID、备注、内嵌图片、隐藏分支和获准的 Wiki 出处，入口没有编辑、写回、外部 AI 或外链资源加载。包内只保存来源提交哈希和相对章节信息，不保存源文件盘符。
+
+```powershell
+node share.cjs create source.smm reader-review-1 `
+  --version review-1 `
+  --commit 0123456789abcdef `
+  --read-token reader-token `
+  --edit-token editor-token `
+  --wiki-ref wiki:domain/architecture.md#2.1 系统边界总图
+```
+
+阅读包生成后，打开 `index.html#access=reader-token`。凭据只用于入口校验，包本身应放在原有文件或站点权限范围内。未获准的凭据只能看到拒绝页，包构建会拒绝绝对路径、外部 URL、未获准 Wiki 引用和个人复习字段。
+
+编辑者提交候选 JSON，候选只包含 UID、旧值、新值和理由，不覆盖源图。审核人采用后生成新的版本目录，旧目录仍可从原提交重建。
+
+```powershell
+node share.cjs candidate reader-review-1/reader-package.json request.json candidate.json `
+  --editor-token editor-token --author colleague
+node share.cjs approve reader-review-1/reader-package.json candidate.json reader-review-2 `
+  --reviewer reviewer --review-token editor-token --version review-2 --commit fedcba9876543210
+```
+
+验证阅读包使用 `npm run verify:reader`，它会在 `file://` 干净浏览器中检查授权、搜索、折叠、图片、章节复制和无外部网络请求。

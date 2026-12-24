@@ -1141,7 +1141,7 @@ on('candidate', async () => {
     n => !['01-system.smm', '02-route.smm'].includes(n)
   )
   if (!files.length) return toast('暂无候选，可用「打开」选择本地 .smm')
-  dialog('打开本机候选', [['source', '文件', files.map(f => [f, f])]], sample)
+  dialog('打开本机候选文件', [['source', '文件', files.map(f => [f, f])]], sample)
 })
 for (const [name, caption, icon] of [
   ['01-system.smm', '系统边界', 'branch'],

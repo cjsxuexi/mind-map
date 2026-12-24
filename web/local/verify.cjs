@@ -153,7 +153,11 @@ const thousand = () => {
     const invalid = structuredClone(system)
     invalid.root.data.mmMeta.edges[0].to = 'absent'
     await open(invalid)
-    assert.match(await $('#toast').innerText(), /缺少业务节点/)
+    assert.match(await $('#toast').innerText(), /校验失败/)
+    await $('#validation').waitFor()
+    assert.match(await $('#validation-list').innerText(), /EDGE005/)
+    assert.match(await $('#validation-list').innerText(), /关系终点不存在/)
+    await click('#closeValidation')
     await graphOnly()
     await checkLabels('.edge-label', labels)
     assert.equal(await $('#state').innerText(), '本机示例')

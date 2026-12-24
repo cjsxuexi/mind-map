@@ -6,10 +6,15 @@ import { showWiki } from './wiki-panel.ts'
 import {
   checkPublished,
   clearLink,
-  publishedMap,
+  publishedRaw,
   publishedNames,
   resolveTargets
 } from './map-link.ts'
+import {
+  validateMap,
+  statusName,
+  severityName
+} from './validator.ts'
 import {
   initialMap,
   mapLinkDialog,
@@ -61,6 +66,72 @@ function toast(message) {
   $('toast').hidden = false
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => ($('toast').hidden = true), 4600)
+}
+async function wikiIndex() {
+  const response = await fetch('./wiki', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-mind-map': 'wiki' },
+    body: JSON.stringify({ action: 'index' })
+  })
+  let body = {}
+  try {
+    body = await response.json()
+  } catch {}
+  if (response.ok) return body
+  const message = typeof body.error === 'string' ? body.error : ''
+  if (message.includes('未配置本机 Wiki')) return null
+  return { chapters: [], problems: [message || '无法读取 Wiki 标题索引'] }
+}
+async function inspectMap(input) {
+  let index = null
+  try {
+    index = await wikiIndex()
+  } catch {}
+  return validateMap(input, { wikiIndex: index })
+}
+function parseFailure(message) {
+  const base = validateMap(null)
+  const issue = {
+    ...base.issues[0],
+    rule: 'MAP000',
+    message: 'JSON 解析失败 · ' + message,
+    fix: '修复 JSON 语法后重新校验'
+  }
+  return { ...base, ok: false, status: 'invalid', errors: [issue], warnings: [], issues: [issue] }
+}
+function showValidation(report, open = false) {
+  const dialog = $('validation')
+  $('validation-caption').textContent =
+    '导图校验 · ' + statusName[report.status]
+  $('validation-state').textContent =
+    (report.ok ? '可继续打开' : '已阻止打开') +
+    ' · 错误 ' + report.errors.length +
+    ' · 警告 ' + report.warnings.length +
+    (report.mapId ? ' · 图 ID ' + report.mapId : '')
+  const list = $('validation-list')
+  list.replaceChildren()
+  if (!report.issues.length) {
+    list.append(el('p', '没有问题。'))
+  } else {
+    for (const issue of report.issues) {
+      const row = el('button', null, 'validation-issue ' + issue.severity)
+      row.append(
+        el('strong', issue.rule + ' · ' + severityName[issue.severity]),
+        el('code', issue.path + (issue.uid ? ' · UID ' + issue.uid : '')),
+        el('span', issue.message),
+        el('small', '修复：' + issue.fix)
+      )
+      row.onclick = () => {
+        if (issue.uid && idx?.has(issue.uid)) {
+          dialog.close()
+          navigate(issue.uid)
+        }
+      }
+      row.disabled = !(issue.uid && idx?.has(issue.uid))
+      list.append(row)
+    }
+  }
+  if (open && !dialog.open) dialog.showModal()
 }
 const mobile = () => innerWidth <= 760
 const sidebar = document.querySelector('aside')
@@ -529,6 +600,11 @@ on('redo', () => step(1))
 on('sidebar', () => {
   sidebar.hidden = !sidebar.hidden
 })
+on('closeValidation', () => $('validation').close())
+on('validate', async () => {
+  if (!doc) return toast('请先打开一份导图')
+  showValidation(await inspectMap(doc), true)
+})
 new ResizeObserver(() => {
   if (engine) {
     engine.resize()
@@ -871,7 +947,22 @@ const fileOptions = {
 }
 async function loadFile(file, handle) {
   const str = await file.text()
-  const item = prepare(JSON.parse(str.replace(/^\uFEFF/, '')))
+  let raw
+  try {
+    raw = JSON.parse(str.replace(/^\uFEFF/, ''))
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    showValidation(parseFailure(detail), true)
+    toast('校验失败，未打开源文件')
+    return
+  }
+  const report = await inspectMap(raw)
+  showValidation(report, !report.ok)
+  if (!report.ok) {
+    toast('校验失败，未打开源文件。请查看问题列表')
+    return
+  }
+  const item = prepare(raw)
   if (
     item.upgrade &&
     !confirm(
@@ -1036,7 +1127,14 @@ window.addEventListener('beforeunload', e => {
 })
 async function sample(name, link = null) {
   if (!ready()) return
-  openDoc(await publishedMap(name), name, null, name, false, link)
+  const raw = await publishedRaw(name)
+  const report = await inspectMap(raw)
+  showValidation(report, !report.ok)
+  if (!report.ok) {
+    toast('校验失败，未打开登记的导图。请查看问题列表')
+    return
+  }
+  openDoc(prepare(raw), name, null, name, false, link)
 }
 on('candidate', async () => {
   const files = (await publishedNames()).filter(

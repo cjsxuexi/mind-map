@@ -19,6 +19,7 @@ const routes = {
   '/': 'index.html',
   '/app.js': '.run/app.js',
   '/style.css': 'style.css',
+  '/schema.json': 'smm.schema.json',
   '/editor/': '.run/editor.html',
   '/license': '../../LICENSE'
 }
@@ -32,7 +33,8 @@ const types = {
   '.ttf': 'font/ttf',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
-  '.smm': 'application/json'
+  '.smm': 'application/json',
+  '.json': 'application/json'
 }
 const server = http.createServer((req, res) => {
   const end = (code, body) => {

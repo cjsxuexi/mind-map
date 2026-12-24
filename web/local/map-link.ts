@@ -86,10 +86,14 @@ export async function publishedNames(): Promise<string[]> {
 }
 
 export async function publishedMap(file: string) {
+  return prepare(await publishedRaw(file))
+}
+
+export async function publishedRaw(file: string) {
   if (!validFile(file)) throw Error('导图文件名无效')
   const response = await fetch('./maps/' + encodeURIComponent(file))
   if (!response.ok) throw Error('登记的导图不可用，请检查文件位置')
-  return prepare(await response.json())
+  return response.json()
 }
 
 // A local picker does not expose its absolute path. Compare against the

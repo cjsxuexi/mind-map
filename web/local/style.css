@@ -852,6 +852,45 @@ dialog {
 dialog::backdrop {
   background: #122b4057;
 }
+#validation {
+  width: min(94vw, 760px);
+  max-height: 86dvh;
+  overflow: auto;
+}
+#validation-state {
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+#validation-list {
+  display: grid;
+  gap: 8px;
+}
+.validation-issue {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  align-items: start;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  color: var(--ink);
+  border-radius: 9px;
+}
+.validation-issue:not(:disabled):hover {
+  border-color: var(--green);
+}
+.validation-issue.warning {
+  border-left: 4px solid #d2931e;
+}
+.validation-issue.error {
+  border-left: 4px solid #c64747;
+}
+.validation-issue code,
+.validation-issue small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .dialog-head {
   justify-content: space-between;
   font-size: 17px;

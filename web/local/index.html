@@ -36,6 +36,7 @@
         <button id="legacy" hidden>另存旧版树结构</button
         ><button id="export">下载完整 .smm</button
         ><button id="restore">恢复本地草稿</button>
+        ><button id="validate">校验当前导图</button>
         <button id="candidate">打开 AI 候选…</button
         ><a id="editor" href="./editor/" target="_blank" rel="noopener"
           >原版 Web 编辑器 ↗</a
@@ -136,6 +137,14 @@
       </form></dialog
     >
     <dialog id="graph"></dialog>
+    <dialog id="validation">
+      <div class="dialog-head">
+        <strong id="validation-caption">导图校验</strong>
+        <button id="closeValidation" type="button" data-icon="close" title="关闭"></button>
+      </div>
+      <p id="validation-state"></p>
+      <div id="validation-list"></div>
+    </dialog>
     <dialog id="viewer"><img alt="节点配图"/></dialog>
     <div id="toast" role="status" hidden></div>
     <input type="file" hidden id="file" accept=".smm,.json" />

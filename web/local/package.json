@@ -5,7 +5,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node build.cjs",
-    "test": "node --test model.test.mjs plugin.test.mjs layout.test.mjs wiki.test.mjs validator.test.mjs reader.test.mjs share.test.mjs",
+    "test": "node --test model.test.mjs plugin.test.mjs layout.test.mjs wiki.test.mjs validator.test.mjs reader.test.mjs share.test.mjs wiki-impact.test.mjs",
     "verify": "node verify.cjs",
     "verify:reader": "node reader.verify.cjs",
     "share": "node share.cjs",

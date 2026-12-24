@@ -45,6 +45,35 @@ node serve.cjs
 
 本机配置了样图时，可点 [系统边界](http://127.0.0.1:18088/) 试用关系图，或点 [查验路线](http://127.0.0.1:18088/?map=route) 试用导图。两者分别读取 `web/local/.run/maps/` 中的 `01-system.smm` 和 `02-route.smm`，用这两个入口打开后，首次保存需另选新文件。
 
+## Wiki 章节链接与换部署
+
+Wiki 正文中的 `wiki-smm://open` 协议只保存导图别名、`mapId` 和节点 `uid`。链接不包含 `127.0.0.1`、服务端口、磁盘盘符或 Wiki 库名，因此 Wiki 迁移或 mind-map 服务更换地址时不用批量改正文。
+
+### 浏览器内打开
+
+在同一套本地工作台中打开链接时，页面会把 `wiki-smm://open` 转成当前服务的查询参数。服务需要保留相同的导图别名、`mapId`、`uid` 参数和已登记的相对文件。原有 `http://127.0.0.1:18089/?map=...` 入口只适合本机调试，不要写入需要迁移的 Wiki 正文。
+
+### Windows 客户端打开
+
+每位 Windows 用户在 `web/local` 执行一次以下命令，为当前用户注册协议启动器。启动器只读取自己的 `settings.json`，不会把服务地址写进 Wiki 文件。
+
+~~~powershell
+.\wiki-link.ps1 Install -BaseUrl 'http://127.0.0.1:18089/'
+.\wiki-link.ps1 Status
+~~~
+
+更换部署地址时，只更新客户端启动器配置，然后重启或重新打开链接。
+
+~~~powershell
+.\wiki-link.ps1 Set -BaseUrl 'https://maps.example.org/team/mind-map/'
+~~~
+
+新服务要支持同样的查询参数和导图别名。停止使用该客户端时执行 `.\wiki-link.ps1 Remove`。首次从浏览器唤起 Obsidian 时，确认地址属于受信任的导图服务后选择 **Open Link**。
+
+### 同步 Wiki 位置和导图目录
+
+Wiki 库或导图目录迁移后，在 `web/local/.run/local.json` 更新 `wiki[].root`、`vault` 以及 `maps` 中的相对路径，保持导图别名和 `mapId` 不变，再重启工作台。Wiki 正文继续使用原来的 `wiki-smm://open` 链接。迁移前后应验证整图、单节点和多节点入口，确认无权限、重名、改名和离线时不会跳到其他章节。
+
 ## 保存文件、另存副本和恢复草稿
 
 - **继续编辑原图**　用 **打开** 选择文件，改完点 **保存**。如果提示旧图升级，确认后只在内存中补齐 ID 和版本，保存时另选新文件。

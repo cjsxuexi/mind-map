@@ -206,47 +206,32 @@
 #diff .dialog-head strong {
   flex: 1;
 }
-.diff-tabs,
-.diff-file-pickers,
 .diff-source,
 .diff-filter-row,
 .diff-summary,
-.diff-canvas-head,
-.diff-node-row {
+.diff-canvas-head {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-.diff-tabs {
-  border-bottom: 1px solid var(--line);
-  margin: 0 -18px 12px;
-  padding: 0 18px;
-}
-.diff-tabs button.active {
-  color: var(--green);
-  border-bottom: 2px solid var(--green);
 }
 .diff-source {
   flex-wrap: wrap;
   min-height: 54px;
 }
-.diff-file-pickers {
-  width: 100%;
-  justify-content: space-between;
-}
-.diff-file-pickers > div {
+.diff-current-source {
   display: grid;
   gap: 4px;
   min-width: 0;
+  flex: 1 1 220px;
 }
-.diff-file-pickers small {
+.diff-current-source small {
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 330px;
+  max-width: 460px;
 }
-.diff-git-mode label {
+.diff-source label {
   display: grid;
   gap: 4px;
   flex: 1 1 180px;
@@ -302,45 +287,10 @@
   background: #edf5f7;
   border-bottom: 1px solid var(--line);
 }
-.diff-node-row {
-  align-items: stretch;
-  padding: 7px;
-  border-bottom: 1px solid #edf1f4;
-  cursor: pointer;
-}
-.diff-node-row.changed {
-  background: #fffdf4;
-}
-.diff-node-row.selected,
-.diff-node-row:hover {
-  outline: 2px solid #93d9d2;
-  outline-offset: -2px;
-}
-.diff-node-card {
-  flex: 1;
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  padding: 7px 8px;
-  border-radius: 6px;
-  background: #fff;
-}
-.diff-node-card code,
 .diff-change code {
   color: #587287;
   font-size: 11px;
   overflow-wrap: anywhere;
-}
-.diff-node-card small {
-  color: var(--muted);
-}
-.diff-node-card .missing {
-  color: #a33b36;
-  font-style: italic;
-}
-.diff-node-arrow {
-  align-self: center;
-  color: var(--green);
 }
 .diff-change {
   width: 100%;
@@ -372,6 +322,57 @@
 }
 .diff-change.shape strong {
   color: #805d0e;
+}
+.diff-architecture-viewport {
+  overflow: auto;
+  min-height: 340px;
+  height: 52vh;
+  background: #fbfdfe;
+}
+.diff-architecture {
+  display: block;
+  min-width: 100%;
+  min-height: 100%;
+  background: #fbfdfe;
+}
+.diff-architecture-lines {
+  fill: none;
+  stroke: #b5c8d0;
+  stroke-width: 2;
+}
+.diff-architecture-node {
+  cursor: pointer;
+  outline: none;
+}
+.diff-architecture-node rect {
+  fill: #fff;
+  stroke: #9db4bf;
+  stroke-width: 1.5;
+}
+.diff-architecture-node text {
+  fill: #203b4d;
+  font: 13px system-ui, sans-serif;
+  pointer-events: none;
+}
+.diff-architecture-node .diff-architecture-uid {
+  fill: #718693;
+  font-size: 9px;
+}
+.diff-architecture-node.changed rect {
+  fill: #fff8da;
+  stroke: #d89c25;
+  stroke-width: 2.5;
+}
+.diff-architecture-node.removed rect {
+  fill: #fff1f1;
+  stroke: #c96b65;
+  stroke-dasharray: 5 4;
+}
+.diff-architecture-node.selected rect,
+.diff-architecture-node:hover rect,
+.diff-architecture-node:focus rect {
+  stroke: #077e7a;
+  stroke-width: 3;
 }
 @media (max-width: 820px) {
   #diff {

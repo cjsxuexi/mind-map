@@ -151,34 +151,15 @@
         <strong>导图版本差异审阅</strong>
         <button id="diff-close" type="button" data-icon="close" title="关闭"></button>
       </div>
-      <div class="diff-tabs">
-        <button id="diff-files-tab" class="active" type="button">选择两个文件</button>
-        <button id="diff-git-tab" type="button">指定 Git 版本</button>
-      </div>
-      <section id="diff-files-mode" class="diff-source">
-        <div class="diff-file-pickers">
-          <div>
-            <strong>基线文件</strong>
-            <button id="diff-before-file" type="button">选择 .smm</button>
-            <input id="diff-before-input" type="file" hidden accept=".smm,.json" />
-            <small id="diff-before-name">未选择</small>
-          </div>
-          <span>→</span>
-          <div>
-            <strong>当前文件</strong>
-            <button id="diff-after-file" type="button">选择 .smm</button>
-            <input id="diff-after-input" type="file" hidden accept=".smm,.json" />
-            <small id="diff-after-name">未选择</small>
-          </div>
+      <section class="diff-source">
+        <div class="diff-current-source">
+          <strong>当前内容</strong>
+          <small id="diff-current-name">当前编辑器内容（未提交）</small>
         </div>
+        <label>对比 Git ref<input id="diff-ref" value="HEAD" placeholder="例如 HEAD 或提交号" /></label>
+        <button id="diff-ref-compare" class="primary" type="button">读取并比较</button>
       </section>
-      <section id="diff-git-mode" class="diff-source" hidden>
-        <label>导图<select id="diff-map"></select></label>
-        <label>基线 ref<input id="diff-from" value="HEAD~1" placeholder="例如 HEAD~1 或提交号" /></label>
-        <label>当前 ref<input id="diff-to" value="HEAD" placeholder="例如 HEAD 或提交号" /></label>
-        <button id="diff-git-compare" class="primary" type="button">读取并比较</button>
-      </section>
-      <p id="diff-status" class="diff-status">分别选择基线和当前 .smm 文件</p>
+      <p id="diff-status" class="diff-status">当前未提交内容将与最新提交比较</p>
       <section id="diff-result" hidden>
         <div id="diff-summary" class="diff-summary"></div>
         <div class="diff-filter-row">

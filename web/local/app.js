@@ -606,7 +606,10 @@ on('validate', async () => {
   if (!doc) return toast('请先打开一份导图')
   showValidation(await inspectMap(doc), true)
 })
-on('compare', () => openDiffPanel())
+on('compare', () => {
+  if (!doc) return toast('请先打开一份导图')
+  openDiffPanel(doc, filename)
+})
 new ResizeObserver(() => {
   if (engine) {
     engine.resize()

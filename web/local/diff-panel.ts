@@ -1,5 +1,6 @@
 import { compareMaps, DiffInputError, kindName } from './diff.ts'
-import type { DiffKind, DiffNodeView, DiffReport } from './diff.ts'
+import type { DiffKind, DiffReport } from './diff.ts'
+import { architectureTree } from './diff-layout.ts'
 
 type Source = { label: string; value: unknown }
 
@@ -10,7 +11,10 @@ const el = (tag: string, text?: string, className?: string) => {
   if (className) node.className = className
   return node
 }
+const svgNs = 'http://www.w3.org/2000/svg'
 
+let draft: Source | null = null
+let mapName = ''
 let baseline: Source | null = null
 let current: Source | null = null
 let report: DiffReport | undefined
@@ -20,19 +24,6 @@ function setStatus(message: string, error = false) {
   const target = $('diff-status')
   target.textContent = message
   target.classList.toggle('error', error)
-}
-
-function setMode(mode: 'files' | 'git') {
-  $('diff-files-mode').hidden = mode !== 'files'
-  $('diff-git-mode').hidden = mode !== 'git'
-  $('diff-files-tab').classList.toggle('active', mode === 'files')
-  $('diff-git-tab').classList.toggle('active', mode === 'git')
-  setStatus(mode === 'files' ? '分别选择基线和当前 .smm 文件' : '从已登记导图读取两个 Git 版本')
-}
-
-async function parseFile(file: File): Promise<unknown> {
-  const text = await file.text()
-  return JSON.parse(text.replace(/^\uFEFF/, ''))
 }
 
 function renderSummary() {
@@ -52,45 +43,84 @@ function renderSummary() {
   }
 }
 
-function valueText(value: string | undefined) {
-  return value === undefined || value === '' ? '（无）' : value
+function svgElement(tag: string, attributes: Record<string, string> = {}) {
+  const node = document.createElementNS(svgNs, tag)
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value)
+  return node
 }
 
-function renderCanvas() {
+function selectArchitectureNode(uid: string) {
+  for (const node of $('diff-canvas').querySelectorAll<HTMLElement>('.diff-architecture-node')) {
+    const selected = node.dataset.uid === uid
+    node.classList.toggle('selected', selected)
+    if (selected) node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
+
+function renderArchitecture() {
   const canvas = $('diff-canvas')
   canvas.replaceChildren()
   if (!report) return
+  const tree = architectureTree(report)
   const head = el('div', undefined, 'diff-canvas-head')
   head.append(
-    el('strong', report.baseline.label || '基线版本'),
-    el('span', '→'),
-    el('strong', report.current.label || '当前版本')
+    el('strong', '当前完整架构图'),
+    el('span', '未提交内容 · ' + (report.current.label || '当前内容'))
   )
   canvas.append(head)
-  for (const item of report.nodes) {
-    const row = el('div', undefined, 'diff-node-row')
-    row.dataset.uid = item.uid
-    if (item.changeIds.length) row.classList.add('changed')
-    const oldCard = el('div', undefined, 'diff-node-card')
-    const newCard = el('div', undefined, 'diff-node-card')
-    const fill = (card: HTMLElement, node: DiffNodeView | undefined, missingText: string) => {
-      if (!node) {
-        card.append(el('span', missingText, 'missing'))
-        return
-      }
-      card.append(
-        el('strong', node.title),
-        el('code', node.path.join(' / ')),
-        el('small', node.uid)
-      )
-    }
-    fill(oldCard, item.before, '（节点不存在）')
-    fill(newCard, item.after, '（节点已删除）')
-    row.append(oldCard, el('span', item.changeIds.length ? '↔' : '·', 'diff-node-arrow'), newCard)
-    row.title = item.changeIds.length ? '点击展开或收起该 UID 的变化' : item.uid
-    row.onclick = () => row.classList.toggle('expanded')
-    canvas.append(row)
+
+  const viewport = el('div', undefined, 'diff-architecture-viewport')
+  const svg = svgElement('svg', {
+    class: 'diff-architecture',
+    viewBox: `0 0 ${tree.width} ${tree.height}`,
+    role: 'img',
+    'aria-label': '当前导图完整架构图'
+  })
+  const lines = svgElement('g', { class: 'diff-architecture-lines' })
+  const nodes = svgElement('g', { class: 'diff-architecture-nodes' })
+  for (const link of tree.links) {
+    const fromX = link.from.x + 88
+    const fromY = link.from.y + 44
+    const toX = link.to.x + 88
+    const toY = link.to.y
+    const middleY = fromY + (toY - fromY) / 2
+    lines.append(svgElement('path', {
+      d: `M ${fromX} ${fromY} V ${middleY} H ${toX} V ${toY}`,
+      class: 'diff-architecture-link'
+    }))
   }
+  for (const item of tree.nodes) {
+    const group = svgElement('g', {
+      class: 'diff-architecture-node' + (item.changed ? ' changed' : '') + (item.removed ? ' removed' : ''),
+      'data-uid': item.uid,
+      tabindex: '0',
+      role: 'button',
+      'aria-label': item.title
+    })
+    group.setAttribute('transform', `translate(${item.x} ${item.y})`)
+    group.append(svgElement('rect', { width: '176', height: '44', rx: '8' }))
+    const title = svgElement('text', { x: '10', y: '18' })
+    title.textContent = item.removed ? '删除 · ' + item.title : item.title
+    const uid = svgElement('text', { x: '10', y: '35', class: 'diff-architecture-uid' })
+    uid.textContent = item.uid
+    group.append(title, uid)
+    const select = () => selectArchitectureNode(item.uid)
+    group.onclick = select
+    group.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        select()
+      }
+    }
+    nodes.append(group)
+  }
+  svg.append(lines, nodes)
+  viewport.append(svg)
+  canvas.append(viewport)
+}
+
+function valueText(value: string | undefined) {
+  return value === undefined || value === '' ? '（无）' : value
 }
 
 function renderList() {
@@ -103,20 +133,17 @@ function renderList() {
     return
   }
   for (const change of changes) {
-    const row = el('button', undefined, 'diff-change ' + change.kind)
+    const row = el('button', undefined, 'diff-change ' + change.kind) as HTMLButtonElement
     const path = change.beforePath ?? change.afterPath
     row.dataset.uid = change.uid || ''
     row.append(
       el('strong', kindName[change.kind] + ' · ' + change.message),
-      el('code', change.uid || '关系'),
+      el('code', change.uid || '关系变化'),
       el('span', valueText(change.before) + '  →  ' + valueText(change.after)),
       el('small', path ? path.join(' / ') : '关系变化')
     )
     row.onclick = () => {
-      const target = [...$('diff-canvas').querySelectorAll<HTMLElement>('.diff-node-row')]
-        .find(item => item.dataset.uid === change.uid)
-      target?.classList.add('expanded', 'selected')
-      target?.scrollIntoView({ block: 'nearest' })
+      if (change.uid) selectArchitectureNode(change.uid)
     }
     list.append(row)
   }
@@ -124,7 +151,7 @@ function renderList() {
 
 function renderReport() {
   renderSummary()
-  renderCanvas()
+  renderArchitecture()
   renderList()
   $('diff-result').hidden = !report
 }
@@ -145,50 +172,15 @@ function compareSources() {
       baselineLabel: baseline.label,
       currentLabel: current.label
     })
-    setStatus(report.zeroBusinessChange ? '比较完成 · 只有布局或样式变化' : '比较完成 · 可点击清单定位节点和关系')
+    setStatus(report.zeroBusinessChange ? '比较完成 · 只有样式变化' : '比较完成 · 点击右侧变化可定位左侧节点')
     renderReport()
   } catch (error) {
     showError(error)
   }
 }
 
-async function chooseFile(side: 'before' | 'after', input: HTMLInputElement) {
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  try {
-    const value = await parseFile(file)
-    const source = { label: file.name, value }
-    if (side === 'before') {
-      baseline = source
-      $('diff-before-name').textContent = file.name
-    } else {
-      current = source
-      $('diff-after-name').textContent = file.name
-    }
-    setStatus(baseline && current ? '文件已就绪，正在比较' : '还需要选择另一份文件')
-    compareSources()
-  } catch (error) {
-    showError(error)
-  }
-}
-
-async function loadGitMaps() {
-  const select = $('diff-map') as HTMLSelectElement
-  select.replaceChildren()
-  try {
-    const response = await fetch('./maps')
-    if (!response.ok) throw Error('无法读取本机导图登记')
-    const names = await response.json()
-    for (const name of names) select.add(new Option(name, name))
-    if (!names.length) setStatus('没有已登记的导图。请先在 .run/maps 或 local.json 配置文件', true)
-  } catch (error) {
-    setStatus(error instanceof Error ? error.message : String(error), true)
-  }
-}
-
 async function readGitVersion(map: string, ref: string): Promise<Source> {
-  if (!map || !ref.trim()) throw Error('请填写导图别名和 Git 版本')
+  if (!map || !ref.trim()) throw Error('当前导图没有可用的登记名称，或 ref 为空')
   const query = new URLSearchParams({ map, ref: ref.trim() })
   const response = await fetch('./git-map?' + query)
   const text = await response.text()
@@ -196,15 +188,13 @@ async function readGitVersion(map: string, ref: string): Promise<Source> {
   return { label: map + ' @ ' + ref.trim(), value: JSON.parse(text.replace(/^\uFEFF/, '')) }
 }
 
-async function compareGit() {
+async function compareRef() {
+  if (!draft) return showError(Error('请先打开一份导图'))
   try {
-    const map = ($('diff-map') as HTMLSelectElement).value
-    const [oldSource, newSource] = await Promise.all([
-      readGitVersion(map, ($('diff-from') as HTMLInputElement).value),
-      readGitVersion(map, ($('diff-to') as HTMLInputElement).value)
-    ])
-    baseline = oldSource
-    current = newSource
+    const ref = ($('diff-ref') as HTMLInputElement).value.trim() || 'HEAD'
+    setStatus('正在读取 ' + ref + ' 并比较当前未提交内容…')
+    baseline = await readGitVersion(mapName, ref)
+    current = draft
     compareSources()
   } catch (error) {
     showError(error)
@@ -216,26 +206,22 @@ function clearDiff() {
   current = null
   report = undefined
   filter = 'all'
-  ;(['diff-before-name', 'diff-after-name', 'diff-status'] as const).forEach(id => $(id).textContent = '')
+  ;(['diff-current-name', 'diff-status'] as const).forEach(id => $(id).textContent = '')
   ;($('diff-filter') as HTMLSelectElement).value = 'all'
   renderReport()
 }
 
-export function openDiffPanel() {
+export function openDiffPanel(value: unknown, name: string) {
   clearDiff()
-  setMode('files')
+  draft = { label: '未提交内容', value }
+  mapName = name || ''
+  $('diff-current-name').textContent = name || '当前内存内容（未登记）'
   const dialog = $('diff') as HTMLDialogElement
   if (!dialog.open) dialog.showModal()
-  loadGitMaps()
+  compareRef()
 }
 
-$('diff-files-tab').onclick = () => setMode('files')
-$('diff-git-tab').onclick = () => setMode('git')
-$('diff-before-file').onclick = () => ($('diff-before-input') as HTMLInputElement).click()
-$('diff-after-file').onclick = () => ($('diff-after-input') as HTMLInputElement).click()
-$('diff-before-input').onchange = event => chooseFile('before', event.target as HTMLInputElement)
-$('diff-after-input').onchange = event => chooseFile('after', event.target as HTMLInputElement)
-$('diff-git-compare').onclick = compareGit
+$('diff-ref-compare').onclick = compareRef
 $('diff-filter').onchange = event => {
   filter = (event.target as HTMLSelectElement).value
   renderList()

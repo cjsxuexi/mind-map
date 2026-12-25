@@ -106,6 +106,15 @@ test('distinguishes missing index, unauthorized source and verified chapter', ()
   assert.equal(verified.wiki.verified, 1)
 })
 
+test('does not turn an unavailable Wiki index into unauthorized references', () => {
+  const report = validateMap(sample(), { wikiIndex: null })
+  assert.equal(report.ok, true)
+  assert.equal(report.status, 'unverified')
+  assert.equal(report.wiki.indexed, false)
+  assert.equal(report.wiki.unauthorized, 0)
+  assert.ok(report.warnings.some(issue => issue.rule === 'WIKI000'))
+})
+
 test('keeps source data unchanged and reports invalid node fields', () => {
   const doc = sample()
   doc.root.children[1].children = { invalid: true }
@@ -141,6 +150,32 @@ test('CLI returns non-zero for failures and zero for a verified file without rew
     })
     assert.equal(passed.status, 0)
     assert.match(passed.stdout, /已验证/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('CLI treats an unavailable Wiki configuration as unverified', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mind-map-check-config-'))
+  try {
+    const mapFile = path.join(dir, 'map.smm')
+    fs.writeFileSync(mapFile, JSON.stringify(sample(), null, 2) + '\n')
+    const configDir = path.join(dir, 'local')
+    fs.mkdirSync(path.join(configDir, '.run'), { recursive: true })
+    fs.writeFileSync(
+      path.join(configDir, '.run', 'local.json'),
+      JSON.stringify({ wiki: {} })
+    )
+    const result = spawnSync(
+      process.execPath,
+      ['check.cjs', mapFile, '--config-dir', configDir, '--json'],
+      { cwd: here, encoding: 'utf8' }
+    )
+    assert.equal(result.status, 0)
+    const report = JSON.parse(result.stdout)
+    assert.equal(report.status, 'unverified')
+    assert.equal(report.wiki.unauthorized, 0)
+    assert.equal(report.errors.length, 0)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

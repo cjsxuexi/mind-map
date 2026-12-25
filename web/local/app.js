@@ -78,9 +78,9 @@ async function wikiIndex() {
     body = await response.json()
   } catch {}
   if (response.ok) return body
-  const message = typeof body.error === 'string' ? body.error : ''
-  if (message.includes('未配置本机 Wiki')) return null
-  return { chapters: [], problems: [message || '无法读取 Wiki 标题索引'] }
+  // An unavailable index cannot establish that a reference is unauthorized.
+  // Returning an empty index here caused every Wiki reference to become WIKI003.
+  return null
 }
 async function inspectMap(input) {
   let index = null

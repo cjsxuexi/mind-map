@@ -1,178 +1,179 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" href="data:," />
-  <title>图迹 · 本地工作台</title>
-  <link rel="stylesheet" href="./style.css" />
-  <body>
-    <header>
-      <div class="brand">
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<link rel="icon" href="data:,"/>
+<title>图迹 · 本地工作台</title>
+<link rel="stylesheet" href="./style.css"/>
+<body>
+<header>
+    <div class="brand">
         <svg width="32" height="32" viewBox="0 0 32 32">
-          <rect width="32" height="32" rx="10" fill="#153e50" />
-          <path
-            d="M9 21V11H22M9 21H22M10 20L22 11"
-            stroke="#93eee1"
-            stroke-width="2.4"
-            fill="none"
-          />
-          <g fill="white">
-            <circle cx="9" cy="21" r="3.2" />
-            <circle cx="22" cy="11" r="3.2" />
-            <circle cx="22" cy="21" r="2.5" />
-          </g></svg
-        >图迹
-      </div>
-      <nav id="samples"></nav>
-      <div class="space"></div>
-      <span id="state"></span>
-      <button id="open" data-icon="folder">打开</button
-      ><button id="save" class="primary" data-icon="save">保存</button>
-      <button id="more" title="文件操作" data-icon="more"></button>
-      <div id="menu" class="panel" hidden>
-        <button id="newMap">新建导图</button
-        ><button id="saveAs">另存评审副本</button
-        ><button id="fork">复制为新图</button>
-        <button id="legacy" hidden>另存旧版树结构</button
-        ><button id="export">下载完整 .smm</button
-        ><button id="restore">恢复本地草稿</button>
-        ><button id="validate">校验当前导图</button>
-        <button id="snapshot">记录 Wiki 快照</button
-        ><button id="impact">检查 Wiki 更新</button
-        ><button id="candidate">打开候选文件</button
-        ><a id="editor" href="./editor/" target="_blank" rel="noopener"
-          >原版 Web 编辑器 ↗</a
+            <rect width="32" height="32" rx="10" fill="#153e50"/>
+            <path
+                    d="M9 21V11H22M9 21H22M10 20L22 11"
+                    stroke="#93eee1"
+                    stroke-width="2.4"
+                    fill="none"
+            />
+            <g fill="white">
+                <circle cx="9" cy="21" r="3.2"/>
+                <circle cx="22" cy="11" r="3.2"/>
+                <circle cx="22" cy="21" r="2.5"/>
+            </g>
+        </svg
         >
-      </div>
-    </header>
-    <main>
-      <section id="stage">
+        图迹
+    </div>
+    <nav id="samples"></nav>
+    <div class="space"></div>
+    <span id="state"></span>
+    <button id="open" data-icon="folder">打开</button>
+    <button id="save" class="primary" data-icon="save">保存</button>
+    <button id="more" title="文件操作" data-icon="more"></button>
+    <div id="menu" class="panel" hidden>
+        <button id="newMap">新建导图</button>
+        <button id="saveAs">另存评审副本</button>
+        <button id="fork">复制为新图</button>
+        <button id="legacy" hidden>另存旧版树结构</button>
+        <button id="export">下载完整 .smm</button>
+        <button id="restore">恢复本地草稿</button>
+        <button id="validate">校验当前导图</button>
+        <button id="snapshot">记录 Wiki 快照</button>
+        <button id="impact">检查 Wiki 更新</button>
+        <button id="candidate">打开候选文件</button>
+        <a id="editor" href="./editor/" target="_blank" rel="noopener"
+        >原版 Web 编辑器 ↗</a>
+    </div>
+</header>
+<main>
+    <section id="stage">
         <div class="toolbar">
-          <div id="searchbox">
-            <span data-icon="search"></span
-            ><input
-              id="search"
-              placeholder="搜索节点或 UID"
-              autocomplete="off"
-            /><kbd>/</kbd>
-            <div id="hits" class="panel" hidden></div>
-          </div>
-          <div class="divider"></div>
-          <button id="resetGraph" hidden>显示全部</button>
-          <button id="back" data-icon="back" hidden>返回</button>
-          <select id="level" title="显示层级"
-            ><option value="">层级</option
-            ><option value="1">显示一层</option
-            ><option value="2">显示两层</option
-            ><option value="all">全部展开</option></select
-          >
-          <button id="network" data-icon="branch">链路</button>
-          <button id="focus" data-icon="focus">聚焦</button>
-          <button id="isolate" title="收起同级分支" data-icon="fold"></button>
-          <div class="space"></div>
-          <button id="undo" data-icon="undo" title="撤销 Ctrl+Z"></button
-          ><button id="redo" data-icon="redo" title="重做 Ctrl+Y"></button>
-          <div class="divider"></div>
-          <button id="sidebar" data-icon="side" title="节点详情"></button>
+            <div id="searchbox">
+                <span data-icon="search"></span>
+                <input
+                        id="search"
+                        placeholder="搜索节点或 UID"
+                        autocomplete="off"
+                /><kbd>/</kbd>
+                <div id="hits" class="panel" hidden></div>
+            </div>
+            <div class="divider"></div>
+            <button id="resetGraph" hidden>显示全部</button>
+            <button id="back" data-icon="back" hidden>返回</button>
+            <select id="level" title="显示层级">
+                <option value="">层级</option>
+                <option value="1">显示一层</option>
+                <option value="2">显示两层</option>
+                <option value="all">全部展开</option>
+            </select>
+            <button id="network" data-icon="branch">链路</button>
+            <button id="focus" data-icon="focus">聚焦</button>
+            <button id="isolate" title="收起同级分支" data-icon="fold"></button>
+            <div class="space"></div>
+            <button id="undo" data-icon="undo" title="撤销 Ctrl+Z"></button>
+            <button id="redo" data-icon="redo" title="重做 Ctrl+Y"></button>
+            <div class="divider"></div>
+            <button id="sidebar" data-icon="side" title="节点详情"></button>
         </div>
         <div id="legend" hidden></div>
         <div id="linkTargets" hidden></div>
         <div id="canvas"></div>
         <div id="hud">
-          <div class="stats"><i></i><span id="stats"></span></div>
-          <div class="zoom">
-            <button id="minus" data-icon="minus" title="缩小"></button
-            ><span id="scale">100%</span
-            ><button id="plus" data-icon="plus" title="放大"></button>
-            <div class="divider"></div>
-            <button id="fit" title="适应画布" data-icon="fit"></button>
-          </div>
+            <div class="stats"><i></i><span id="stats"></span></div>
+            <div class="zoom">
+                <button id="minus" data-icon="minus" title="缩小"></button>
+                <span id="scale">100%</span>
+                <button id="plus" data-icon="plus" title="放大"></button>
+                <div class="divider"></div>
+                <button id="fit" title="适应画布" data-icon="fit"></button>
+            </div>
         </div>
-      </section>
-      <aside>
+    </section>
+    <aside>
         <div class="tabs" role="tablist" aria-label="导图视图">
-          <button id="overviewTab" role="tab" aria-selected="true">全图概览</button>
-          <button id="diffTab" role="tab" aria-selected="false">版本差异</button>
+            <button id="overviewTab" role="tab" aria-selected="true">全图概览</button>
+            <button id="diffTab" role="tab" aria-selected="false">版本差异</button>
         </div>
         <div id="info">
-          <div id="crumb"></div>
-          <h1 id="title"></h1>
-          <div class="node-id">
-            <div id="uid"></div>
-            <button id="mapLink" title="复制可粘贴到 Wiki 的导图或节点链接" data-icon="copy">生成 Wiki 链接</button>
-          </div>
-          <div class="tools">
-            <button id="edit" data-icon="edit">编辑</button
-            ><button id="add" data-icon="plus">子节点</button
-            ><button id="duplicate" data-icon="copy" title="复制分支"></button
-            ><button id="move" data-icon="move" title="移动分支"></button>
-          </div>
-          <h3>备注</h3>
-          <div id="note"></div>
-          <div id="refs"></div>
-          <div id="media">
-            <img id="thumb" hidden alt="节点配图，点击放大" /><button
-              id="photo"
-              data-icon="photo"
-            >
-              添加图片</button
-            ><button id="remove" hidden>移除</button>
-          </div>
-          <div id="relations"></div>
+            <div id="crumb"></div>
+            <h1 id="title"></h1>
+            <div class="node-id">
+                <div id="uid"></div>
+                <button id="mapLink" title="复制可粘贴到 Wiki 的导图或节点链接" data-icon="copy">生成 Wiki 链接</button>
+            </div>
+            <div class="tools">
+                <button id="edit" data-icon="edit">编辑</button>
+                <button id="add" data-icon="plus">子节点</button>
+                <button id="duplicate" data-icon="copy" title="复制分支"></button>
+                <button id="move" data-icon="move" title="移动分支"></button>
+            </div>
+            <h3>备注</h3>
+            <div id="note"></div>
+            <div id="refs"></div>
+            <div id="media">
+                <img id="thumb" hidden alt="节点配图，点击放大"/>
+                <button id="photo" data-icon="photo">添加图片</button>
+                <button id="remove" hidden>移除</button>
+            </div>
+            <div id="relations"></div>
         </div>
         <div id="diffPane" hidden>
-          <div class="diff-pane-head">
-            <h1>版本差异</h1>
-            <p>当前编辑器内容与指定commitID的差异</p>
-          </div>
-          <div class="diff-ref-row">
-            <select id="diff-ref-preset" aria-label="Git commit">
-              <option value="" hidden></option>
-              <option value="current">current</option>
-              <option value="last">last</option>
-            </select>
-            <input id="diff-ref" value="HEAD" placeholder="commitID" />
-            <button id="diff-ref-compare" class="primary" type="button">比较</button>
-          </div>
-          <p id="diff-status" class="diff-status">当前编辑器内容与指定commitID的差异</p>
-          <div id="diff-summary" class="diff-summary"></div>
-          <div id="all" hidden></div>
+            <div class="diff-pane-head">
+                <h1>版本差异</h1>
+                <p>当前编辑器内容与指定commitID的差异</p>
+            </div>
+            <div class="diff-ref-row">
+                <select id="diff-ref-preset" aria-label="Git commit">
+                    <option value="" hidden></option>
+                    <option value="current">current</option>
+                    <option value="last">last</option>
+                </select>
+                <input id="diff-ref" value="HEAD" placeholder="commitID"/>
+                <button id="diff-ref-compare" class="primary" type="button">比较</button>
+            </div>
+            <p id="diff-status" class="diff-status">当前编辑器内容与指定commitID的差异</p>
+            <div id="diff-summary" class="diff-summary"></div>
+            <div id="all" hidden></div>
         </div>
-      </aside>
-    </main>
-    <dialog id="dialog"
-      ><form id="form">
+    </aside>
+</main>
+<dialog id="dialog">
+    <form id="form">
         <div class="dialog-head">
-          <strong id="caption"></strong
-          ><button
-            id="cancel"
-            type="button"
-            data-icon="close"
-            title="取消"
-          ></button>
+            <strong id="caption"></strong>
+            <button
+                    id="cancel"
+                    type="button"
+                    data-icon="close"
+                    title="取消"
+            ></button>
         </div>
         <div id="fields"></div>
-        <div class="end"><button class="primary" id="apply">确定</button></div>
-      </form></dialog
-    >
-    <dialog id="graph"></dialog>
-    <dialog id="validation">
-      <div class="dialog-head">
+        <div class="end">
+            <button class="primary" id="apply">确定</button>
+        </div>
+    </form>
+</dialog
+>
+<dialog id="graph"></dialog>
+<dialog id="validation">
+    <div class="dialog-head">
         <strong id="validation-caption">导图校验</strong>
         <button id="closeValidation" type="button" data-icon="close" title="关闭"></button>
-      </div>
-      <p id="validation-state"></p>
-      <div id="validation-list"></div>
-    </dialog>
-    <dialog id="viewer"><img alt="节点配图"/></dialog>
-    <div id="toast" role="status" hidden></div>
-    <input type="file" hidden id="file" accept=".smm,.json" />
-    <input
-      type="file"
-      hidden
-      id="picture"
-      accept="image/png,image/jpeg,image/gif,image/webp"
-    />
-    <script src="./app.js"></script>
-  </body>
+    </div>
+    <p id="validation-state"></p>
+    <div id="validation-list"></div>
+</dialog>
+<dialog id="viewer"><img alt="节点配图"/></dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" hidden id="file" accept=".smm,.json"/>
+<input
+        type="file"
+        hidden
+        id="picture"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+/>
+<script src="./app.js"></script>
+</body>
 </html>

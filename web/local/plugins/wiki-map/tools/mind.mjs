@@ -305,12 +305,195 @@ function main([action, file, ...args]) {
   save(out, doc)
   return { out, ...op }
 }
+function patchSame(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function patchIndex(doc) {
+  check(doc && doc.root && doc.root.data, 'SMM requires root.data')
+  const nodes = new Map(), objects = new Set()
+  const walk = (node, path, parent, canvas) => {
+    check(node && node.data && Array.isArray(node.children), 'invalid node structure')
+    check(!objects.has(node), 'node cycle detected')
+    objects.add(node)
+    const uid = node.data.uid
+    check(typeof uid === 'string' && uid && !nodes.has(uid), 'duplicate or missing UID')
+    const title = typeof node.data.text === 'string' ? node.data.text : ''
+    const row = { uid, node, parent, path: [...path, title], canvas }
+    nodes.set(uid, row)
+    node.children.forEach(child => walk(child, row.path, node, canvas))
+  }
+  walk(doc.root, [], null, 'main')
+  for (const tree of doc.root.data.freeNodeTrees || []) walk(tree, [], null, 'free')
+  return nodes
+}
+
+function patchEdges(doc) {
+  const meta = doc.root.data.mmMeta || (doc.root.data.mmMeta = {})
+  return Array.isArray(meta.edges) ? meta.edges : []
+}
+
+function patchValidate(doc) {
+  const nodes = patchIndex(doc)
+  for (const edge of patchEdges(doc)) {
+    check(typeof edge.from === 'string' && typeof edge.to === 'string', 'edge endpoints must be UIDs')
+    check(nodes.has(edge.from) && nodes.has(edge.to), 'edge points to an unknown UID')
+  }
+  for (const row of nodes.values()) {
+    const targets = row.node.data.associativeLineTargets || []
+    check(Array.isArray(targets), 'associativeLineTargets must be an array')
+    targets.forEach(uid => check(nodes.has(uid), 'associative line points to an unknown UID'))
+  }
+  return nodes
+}
+
+function patchDiff(before, after, path = '$', result = []) {
+  if (patchSame(before, after)) return result
+  if (before && after && typeof before === 'object' && typeof after === 'object' &&
+      !Array.isArray(before) && !Array.isArray(after)) {
+    const keys = new Set([...Object.keys(before), ...Object.keys(after)])
+    for (const key of [...keys].sort()) patchDiff(before[key], after[key], path + '.' + key, result)
+    return result
+  }
+  if (Array.isArray(before) && Array.isArray(after)) {
+    const length = Math.max(before.length, after.length)
+    for (let i = 0; i < length; i++) patchDiff(before[i], after[i], path + '[' + i + ']', result)
+    return result
+  }
+  result.push({ path, old: before, value: after })
+  return result
+}
+
+function patchOps(request) {
+  if (Array.isArray(request.ops)) return request.ops
+  return [request.op ? request : { op: 'set', ...request }]
+}
+
+function patchApply(source, request) {
+  const doc = structuredClone(source)
+  let nodes = patchValidate(doc)
+  const changes = []
+  const ops = patchOps(request)
+  check(ops.length > 0, 'candidate requires at least one operation')
+  for (const raw of ops) {
+    check(raw && typeof raw === 'object', 'operation must be an object')
+    const op = raw.op || 'set'
+    if (op === 'set') {
+      const uid = raw.uid
+      const field = raw.field === 'title' ? 'text' : raw.field
+      check(typeof uid === 'string' && (field === 'text' || field === 'note'), 'set only permits title/text or note')
+      const row = nodes.get(uid)
+      check(row, 'unknown target UID: ' + uid)
+      const old = field === 'note' ? row.node.data.note ?? '' : row.node.data.text
+      check(Object.prototype.hasOwnProperty.call(raw, 'old') && patchSame(old, raw.old), 'old value does not match: ' + uid)
+      check(typeof raw.value === 'string', 'new value must be text: ' + uid)
+      row.node.data[field] = raw.value
+      changes.push({ op: 'set', uid, field: raw.field === 'title' ? 'title' : field, old, value: raw.value })
+    } else if (op === 'add' || op === 'add-child') {
+      const parentUid = raw.parentUid || raw.parent || raw.uid
+      const childUid = raw.childUid || raw.newUid || raw.value?.uid
+      const title = raw.title ?? raw.text ?? raw.value?.title ?? raw.value?.text
+      const note = raw.note ?? raw.value?.note
+      check(typeof parentUid === 'string' && typeof childUid === 'string' && typeof title === 'string', 'add requires parentUid, child UID, and title')
+      check(!nodes.has(childUid), 'new UID already exists: ' + childUid)
+      const parent = nodes.get(parentUid)
+      check(parent, 'unknown parent UID: ' + parentUid)
+      const child = { data: { uid: childUid, text: title }, children: [] }
+      if (typeof note === 'string') child.data.note = note
+      const index = raw.index === undefined ? parent.node.children.length : raw.index
+      check(Number.isInteger(index) && index >= 0 && index <= parent.node.children.length, 'invalid child index')
+      parent.node.children.splice(index, 0, child)
+      changes.push({ op: 'add-child', uid: childUid, parentUid, value: { title, ...(typeof note === 'string' ? { note } : {}) } })
+      nodes = patchValidate(doc)
+    } else if (op === 'move' || op === 'move-subtree') {
+      const uid = raw.uid
+      const targetUid = raw.parentUid || raw.to || raw.targetUid
+      const row = nodes.get(uid), target = nodes.get(targetUid)
+      check(row && row.parent && target && targetUid !== uid, 'move source or target UID is invalid')
+      let cursor = target
+      while (cursor) {
+        check(cursor.uid !== uid, 'cannot move a subtree into itself')
+        cursor = cursor.parent ? nodes.get(cursor.parent.data.uid) : null
+      }
+      const oldParentUid = row.parent.data.uid
+      if (raw.oldParentUid !== undefined) check(raw.oldParentUid === oldParentUid, 'old parent does not match: ' + uid)
+      const index = raw.index === undefined ? target.node.children.length : raw.index
+      check(Number.isInteger(index) && index >= 0 && index <= target.node.children.length, 'invalid move index')
+      row.parent.children.splice(row.parent.children.indexOf(row.node), 1)
+      target.node.children.splice(index, 0, row.node)
+      changes.push({ op: 'move-subtree', uid, oldParentUid, parentUid: targetUid, index })
+      nodes = patchValidate(doc)
+    } else if (op === 'reroute' || op === 'change-edge') {
+      const from = raw.from || raw.start
+      const oldTo = raw.oldTo || raw.oldEnd || raw.to
+      const to = raw.newTo || raw.newEnd || raw.target
+      check(typeof from === 'string' && typeof oldTo === 'string' && typeof to === 'string', 'reroute requires from, oldTo, and newTo')
+      check(nodes.has(from) && nodes.has(to), 'reroute points to an unknown UID')
+      const matches = patchEdges(doc).filter(item => item.from === from && item.to === oldTo &&
+        (raw.oldLabel === undefined || item.label === raw.oldLabel) &&
+        (raw.oldKind === undefined || item.kind === raw.oldKind))
+      check(matches.length === 1, matches.length ? 'matching old edge is ambiguous' : 'matching old edge was not found')
+      const edge = matches[0]
+      const old = { to: edge.to, label: edge.label, kind: edge.kind }
+      edge.to = to
+      if (raw.label !== undefined) edge.label = raw.label
+      if (raw.kind !== undefined) edge.kind = raw.kind
+      changes.push({ op: 'reroute', from, old, value: { to: edge.to, label: edge.label, kind: edge.kind } })
+    } else throw Error('unsupported operation: ' + op)
+  }
+  patchValidate(doc)
+  return { doc, changes, diff: patchDiff(source, doc) }
+}
+
+export function patchMain([action, file, ...args]) {
+  if (action === 'reject') {
+    const candidate = parse(file)
+    check(candidate.format === 'mind-map-candidate' && candidate.status === 'pending', 'candidate is not pending')
+    candidate.status = 'rejected'
+    candidate.review = { reviewer: args[0] || 'rejected' }
+    return candidate
+  }
+  const text = read(file)
+  if (action === 'convert') return main([action, file, ...args])
+  const sourceFile = action === 'replay' ? parse(file).source : file
+  const sourceText = action === 'replay' ? read(sourceFile) : text
+  const source = JSON.parse(sourceText)
+  const nodes = patchValidate(source)
+  const base = digest(sourceText)
+  const meta = source.root.data.mmMeta || {}
+  if (action === 'find') {
+    const q = args[0] || ''
+    return { base, mapId: meta.mapId, hits: [...nodes.values()].filter(row => row.uid === q || row.path.at(-1).includes(q)).slice(0, 30).map(row => ({ uid: row.uid, path: row.path, canvas: row.canvas })) }
+  }
+  if (action === 'get') {
+    const row = nodes.get(args[0])
+    check(row, 'unknown UID')
+    return { base, mapId: meta.mapId, uid: row.uid, title: row.node.data.text, path: row.path, parentUid: row.parent?.data?.uid, children: row.node.children.map(child => ({ uid: child.data.uid, title: child.data.text })).slice(0, 30), note: row.node.data.note, refs: row.node.data.wikiRefs, image: row.node.data.image, source: meta.source, edges: patchEdges(source).filter(edge => edge.from === row.uid || edge.to === row.uid) }
+  }
+  if (action === 'diff') {
+    const other = JSON.parse(read(args[0]))
+    return { base, current: digest(read(args[0])), changes: patchDiff(source, other) }
+  }
+  check(action === 'candidate' || action === 'patch' || action === 'replay', 'convert | find | get | candidate | patch | diff | reject')
+  const request = action === 'replay' ? parse(file) : parse(args[0])
+  check(request.mapId === meta.mapId && request.base === base && String(request.reason || '').trim(), 'baseline digest, mapId, and reason are required')
+  const result = patchApply(source, request)
+  check(result.diff.length > 0, 'candidate has no changes')
+  check(digest(read(sourceFile)) === request.base, 'source changed during preflight')
+  const out = action === 'replay' ? args[0] : args[1]
+  save(out, result.doc)
+  const candidate = { format: 'mind-map-candidate', formatVersion: 1, status: 'pending', source: sourceFile, base: request.base, mapId: request.mapId, reason: request.reason, ops: patchOps(request), changes: result.changes, diff: result.diff }
+  const candidateFile = out + '.candidate.json'
+  fs.writeFileSync(candidateFile, JSON.stringify(candidate, null, 2) + String.fromCharCode(10), { flag: 'wx' })
+  return { out, candidate: candidateFile, base: request.base, mapId: request.mapId, reason: request.reason, changes: result.changes, diffCount: result.diff.length }
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   try {
-    console.log(JSON.stringify(main(process.argv.slice(2)), null, 2))
+    console.log(JSON.stringify(patchMain(process.argv.slice(2)), null, 2))
   } catch (e) {
     console.error(e.message)
     process.exitCode = 1

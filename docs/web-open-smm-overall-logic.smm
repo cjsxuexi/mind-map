@@ -1,0 +1,527 @@
+{
+  "root": {
+    "data": {
+      "uid": "web-open-smm-overall",
+      "text": "Web 版打开 .smm 的整体逻辑",
+      "sourceId": "web-open-smm-overall",
+      "sourceText": "Web 版打开 .smm 的整体逻辑",
+      "role": "overview",
+      "note": "建议保留为一个完整 .smm。打开、分组与高亮、版本差异、Wiki 绑定、Wiki 影响复核和保存都共享同一个 doc、稳定 mapId、节点 UID 与 mmMeta.edges。分组节点负责视图归属，跨组关系集中放在 root.data.mmMeta.edges。Wiki 正文回写必须经过人工确认，再走编辑器的 commit、refresh、save 流程。",
+      "codeRefs": [
+        "web/local/app.js#loadFile",
+        "web/local/app.js#openDoc",
+        "web/local/app.js#refresh",
+        "web/local/model.mjs#prepare",
+        "web/local/diff.ts#compareMaps",
+        "web/local/wiki-impact.ts#impactWiki"
+      ],
+      "mmMeta": {
+        "mapId": "web-open-smm-overall",
+        "formatVersion": 1,
+        "title": "Web 版打开 .smm 的整体逻辑",
+        "direction": "LR",
+        "sourceCount": 37,
+        "groups": 6,
+        "designDecision": "一个完整 .smm。共享状态与跨组关系较多，拆分后会重复描述 mapId、UID、edges 与保存边界。",
+        "edges": [
+          { "from": "open-source", "to": "open-parse", "label": "JSON 文本", "kind": "-->" },
+          { "from": "open-parse", "to": "open-validate", "label": "完整 SMM", "kind": "-->" },
+          { "from": "open-validate", "to": "open-index", "label": "通过", "kind": "-->" },
+          { "from": "open-index", "to": "open-session", "label": "doc + session", "kind": "-->" },
+          { "from": "open-index", "to": "view-groups", "label": "idx", "kind": "-->" },
+          { "from": "open-index", "to": "view-topology", "label": "edges", "kind": "-->" },
+          { "from": "view-groups", "to": "view-topology", "label": "组归属", "kind": "-->" },
+          { "from": "view-topology", "to": "view-select", "label": "可交互节点", "kind": "-->" },
+          { "from": "view-select", "to": "view-highlight", "label": "selected", "kind": "-->" },
+          { "from": "view-highlight", "to": "view-details", "label": "节点详情", "kind": "-->" },
+          { "from": "open-session", "to": "diff-open", "label": "当前 doc", "kind": "-.->" },
+          { "from": "diff-open", "to": "diff-ref", "label": "选择基线", "kind": "-->" },
+          { "from": "diff-ref", "to": "diff-compare", "label": "Git ref", "kind": "-->" },
+          { "from": "diff-compare", "to": "diff-node-changes", "label": "UID 对齐", "kind": "-->" },
+          { "from": "diff-compare", "to": "diff-edge-changes", "label": "mmMeta.edges", "kind": "-->" },
+          { "from": "diff-edge-changes", "to": "diff-reroute", "label": "旧边 + 新边", "kind": "-->" },
+          { "from": "diff-node-changes", "to": "diff-highlight", "label": "change", "kind": "-->" },
+          { "from": "diff-edge-changes", "to": "diff-highlight", "label": "edge change", "kind": "-->" },
+          { "from": "diff-reroute", "to": "diff-highlight", "label": "reroute", "kind": "-->" },
+          { "from": "diff-highlight", "to": "view-highlight", "label": "高亮节点与连线", "kind": "-.->" },
+          { "from": "view-details", "to": "wiki-ref", "label": "wikiRefs[]", "kind": "-->" },
+          { "from": "wiki-ref", "to": "wiki-bindings", "label": "mapId + nodeUid + ref", "kind": "-->" },
+          { "from": "wiki-bindings", "to": "wiki-read", "label": "读取请求", "kind": "-->" },
+          { "from": "wiki-read", "to": "wiki-link", "label": "章节定位", "kind": "-->" },
+          { "from": "wiki-link", "to": "wiki-target", "label": "ids", "kind": "-->" },
+          { "from": "wiki-target", "to": "view-highlight", "label": "targets", "kind": "-.->" },
+          { "from": "wiki-bindings", "to": "impact-snapshot", "label": "绑定列表", "kind": "-->" },
+          { "from": "impact-snapshot", "to": "impact-check", "label": "快照基线", "kind": "-->" },
+          { "from": "impact-check", "to": "impact-review", "label": "影响项", "kind": "-->" },
+          { "from": "impact-review", "to": "impact-update", "label": "人工确认", "kind": "-->" },
+          { "from": "impact-update", "to": "impact-refresh", "label": "更新 doc", "kind": "-->" },
+          { "from": "impact-refresh", "to": "save-commit", "label": "commit", "kind": "-->" },
+          { "from": "save-commit", "to": "save-conflict", "label": "保存请求", "kind": "-->" },
+          { "from": "save-conflict", "to": "save-smm", "label": "无外部修改", "kind": "-->" },
+          { "from": "save-smm", "to": "open-session", "label": "saved 基线", "kind": "-.->" },
+          { "from": "view-details", "to": "save-commit", "label": "编辑节点", "kind": "-.->" }
+        ]
+      }
+    },
+    "children": [
+      {
+        "data": {
+          "uid": "grp-open",
+          "text": "打开与规范化",
+          "sourceId": "grp-open",
+          "role": "group",
+          "note": "文件、样例、登记映射和本地草稿都进入同一套完整 SMM 规范化流程。",
+          "codeRefs": ["web/local/app.js#loadFile", "web/local/model.mjs#prepare"],
+          "dir": "left",
+          "color": "#12675c",
+          "fillColor": "#e0f4ee",
+          "lineColor": "#67b4a1",
+          "borderColor": "#67b4a1",
+          "fontWeight": "bold"
+        },
+        "children": [
+          {
+            "data": {
+              "uid": "open-source",
+              "text": "选择 .smm 来源",
+              "sourceId": "open-source",
+              "role": "topic",
+              "note": "从文件选择器、样例或本机 maps 登记项取得 JSON 文本。",
+              "codeRefs": ["web/local/app.js#loadFile", "web/local/local-files.ts#registeredFile"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "open-parse",
+              "text": "解析并 prepare",
+              "sourceId": "open-parse",
+              "role": "topic",
+              "note": "去除 BOM，解析 JSON，补齐 layout、theme、view 和 mmMeta.mapId，给缺少 UID 的节点分配 UID。",
+              "codeRefs": ["web/local/app.js#loadFile", "web/local/model.mjs#prepare"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "open-validate",
+              "text": "结构校验",
+              "sourceId": "open-validate",
+              "role": "topic",
+              "note": "校验根节点、UID、图片键、关系端点和 Wiki 引用。失败时停止打开并展示问题列表。",
+              "codeRefs": ["web/local/app.js#inspectMap", "web/local/validator.ts#validateMap"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "open-index",
+              "text": "建立索引与关系",
+              "sourceId": "open-index",
+              "role": "topic",
+              "note": "生成 UID 到节点路径的索引，读取 mmMeta.edges 或兼容字段，决定树视图和关系图视图。",
+              "codeRefs": ["web/local/model.mjs#indexMap", "web/local/model.mjs#connections", "web/local/view.ts#readView"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "open-session",
+              "text": "初始化会话与草稿",
+              "sourceId": "open-session",
+              "role": "topic",
+              "note": "记录当前 doc、文件名、文件句柄和 saved 基线。未保存修改写入 24 小时本地草稿。",
+              "codeRefs": ["web/local/app.js#openDoc", "web/local/app.js#remember"]
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "data": {
+          "uid": "grp-view",
+          "text": "节点分组与选中高亮",
+          "sourceId": "grp-view",
+          "role": "group",
+          "note": "树结构保存节点归属，关系图从组内节点和显式关系生成拓扑。",
+          "codeRefs": ["web/local/layout.ts#topology", "web/local/graph.ts#graph", "web/local/app.js#paint"],
+          "dir": "right",
+          "color": "#2f56a3",
+          "fillColor": "#e6efff",
+          "lineColor": "#82a6ec",
+          "borderColor": "#82a6ec",
+          "fontWeight": "bold"
+        },
+        "children": [
+          {
+            "data": {
+              "uid": "view-groups",
+              "text": "识别节点分组",
+              "sourceId": "view-groups",
+              "role": "topic",
+              "note": "role=group 的节点建立组颜色和组内归属。overview 与 group 节点不作为业务点绘制。",
+              "codeRefs": ["web/local/layout.ts#topology"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "view-topology",
+              "text": "构建关系图拓扑",
+              "sourceId": "view-topology",
+              "role": "topic",
+              "note": "由 index 和 mmMeta.edges 生成业务节点、邻接集合、关系线和组颜色。",
+              "codeRefs": ["web/local/layout.ts#topology", "web/local/graph.ts#graph"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "view-select",
+              "text": "点击节点或分组",
+              "sourceId": "view-select",
+              "role": "topic",
+              "note": "单击关系图节点进入 pick，分组图例选择组，双击节点进入编辑。",
+              "codeRefs": ["web/local/graph.ts#graph.choose", "web/local/app.js#pick", "web/local/app.js#draw"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "view-highlight",
+              "text": "选中高亮与邻接弱化",
+              "sourceId": "view-highlight",
+              "role": "topic",
+              "note": "选中点、同组点和相邻关系加亮，其余节点和关系弱化。Wiki 定位节点与选中高亮叠加。",
+              "codeRefs": ["web/local/graph.ts#highlight", "web/local/app.js#paint"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "view-details",
+              "text": "展示节点详情",
+              "sourceId": "view-details",
+              "role": "topic",
+              "note": "按 selected UID 从索引取得标题、备注、图片、关系和 Wiki 引用。",
+              "codeRefs": ["web/local/app.js#showInfo", "web/local/view.ts#memberHeading"]
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "data": {
+          "uid": "grp-diff",
+          "text": "版本差异审阅",
+          "sourceId": "grp-diff",
+          "role": "group",
+          "note": "当前未提交内容与 Git 基线按 mapId 和 UID 对齐，差异结果只驱动审阅与高亮。",
+          "codeRefs": ["web/local/diff-panel.ts", "web/local/diff.ts", "web/local/diff-view.ts"],
+          "dir": "right",
+          "color": "#8257c9",
+          "fillColor": "#f0e9ff",
+          "lineColor": "#b19adf",
+          "borderColor": "#b19adf",
+          "fontWeight": "bold"
+        },
+        "children": [
+          {
+            "data": {
+              "uid": "diff-open",
+              "text": "打开版本差异面板",
+              "sourceId": "diff-open",
+              "role": "topic",
+              "note": "每次 openDoc 或 refresh 都把当前 doc 作为未提交草稿交给差异面板。",
+              "codeRefs": ["web/local/app.js#openDoc", "web/local/app.js#refresh", "web/local/diff-panel.ts#openDiffPanel"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "diff-ref",
+              "text": "选择 current、last 或 commit",
+              "sourceId": "diff-ref",
+              "role": "topic",
+              "note": "读取 Git 可用引用，默认允许手工输入分支名、tag 或 commitID。",
+              "codeRefs": ["web/local/diff-panel.ts#loadGitRefs", "web/local/diff-panel.ts#selectDiffPreset"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "diff-compare",
+              "text": "按 mapId 与 UID 比较",
+              "sourceId": "diff-compare",
+              "role": "topic",
+              "note": "读取基线 .smm，拒绝缺少或不一致的 mapId，按稳定 UID 对齐节点和关系。",
+              "codeRefs": ["web/local/diff-panel.ts#compareDiffRef", "web/local/diff.ts#compareMaps", "web/local/git-source.ts#readGitVersion"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "diff-node-changes",
+              "text": "备注变化与节点变化",
+              "sourceId": "diff-node-changes",
+              "role": "topic",
+              "note": "节点按 UID 判断新增、删除、标题、移动、同级顺序、备注、章节、图片和样式变化。",
+              "codeRefs": ["web/local/diff.ts#readMap", "web/local/diff.ts#compareMaps"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "diff-edge-changes",
+              "text": "新增或删除连线",
+              "sourceId": "diff-edge-changes",
+              "role": "topic",
+              "note": "比较 mmMeta.edges，列出新增连线和删除连线。端点仍用 from、to UID。",
+              "codeRefs": ["web/local/diff.ts#edgesOf", "web/local/diff.ts#compareMaps"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "diff-reroute",
+              "text": "连线调整与标签变化",
+              "sourceId": "diff-reroute",
+              "role": "topic",
+              "note": "同端点只改变标签时标为连线标签变化。mmMeta.reroutes 可把旧端点到新端点合并成一次显式改道。",
+              "codeRefs": ["web/local/diff.ts#reroutesOf", "web/local/diff.ts#compareMaps"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "diff-highlight",
+              "text": "点击差异并高亮",
+              "sourceId": "diff-highlight",
+              "role": "topic",
+              "note": "差异列表定位到现存节点或父节点，同时高亮相关节点和连线，删除节点保留基线路径信息。",
+              "codeRefs": ["web/local/app.js#showDiffChanges", "web/local/app.js#focusDiffChange", "web/local/app.js#paintDiffHighlight"]
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "data": {
+          "uid": "grp-wiki",
+          "text": "节点关联 Wiki",
+          "sourceId": "grp-wiki",
+          "role": "group",
+          "note": "每个需要来源的节点在 data.wikiRefs[] 记录 repo、path、heading 和可选 version。",
+          "codeRefs": ["web/local/wiki-ref.ts", "web/local/map-link-panel.ts", "web/local/wiki-server.ts"],
+          "dir": "left",
+          "color": "#da8225",
+          "fillColor": "#fff0df",
+          "lineColor": "#eba75e",
+          "borderColor": "#eba75e",
+          "fontWeight": "bold"
+        },
+        "children": [
+          {
+            "data": {
+              "uid": "wiki-ref",
+              "text": "读取 data.wikiRefs",
+              "sourceId": "wiki-ref",
+              "role": "topic",
+              "note": "节点可绑定一个或多个 Wiki 章节。引用只保存定位信息，不把正文复制到 .smm。",
+              "codeRefs": ["web/local/model.mjs#rows", "web/local/wiki-ref.ts#readRef"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "wiki-bindings",
+              "text": "汇总节点绑定",
+              "sourceId": "wiki-bindings",
+              "role": "topic",
+              "note": "遍历节点把 mapId、nodeUid 和 ref 组合成快照与影响检查的输入。",
+              "codeRefs": ["web/local/app.js#wikiBindings", "web/local/wiki-impact.ts#normalizeWikiBindings"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "wiki-read",
+              "text": "校验并读取 Wiki 章节",
+              "sourceId": "wiki-read",
+              "role": "topic",
+              "note": "本机 Wiki 服务检查仓库、文件授权和标题唯一性，再返回章节 HTML 或定位信息。",
+              "codeRefs": ["web/local/wiki-server.ts#wikiRequest", "web/local/wiki-server.ts#lookup", "web/local/wiki-source.ts#load"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "wiki-link",
+              "text": "生成导图与节点链接",
+              "sourceId": "wiki-link",
+              "role": "topic",
+              "note": "按文件、mapId 和节点 UID 生成 wiki-smm 链接或 Markdown 链接，打开后恢复定位。",
+              "codeRefs": ["web/local/map-link-panel.ts#mapLinkDialog", "web/local/map-uri.ts#wikiURI", "web/local/app.js#initialMap"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "wiki-target",
+              "text": "定位并高亮来源节点",
+              "sourceId": "wiki-target",
+              "role": "topic",
+              "note": "链接中的 ids 成为 targets，打开后展开祖先、显示 Wiki 定位栏，并与选中高亮叠加。",
+              "codeRefs": ["web/local/app.js#openDoc", "web/local/map-link-panel.ts#showTargets", "web/local/graph.ts#highlight"]
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "data": {
+          "uid": "grp-impact",
+          "text": "检测 Wiki 变更与更新当前图",
+          "sourceId": "grp-impact",
+          "role": "group",
+          "note": "快照只保存章节摘要和节点 UID，不保存正文。检测结果用于人工确认，避免标题改名或删除时自动误绑定。",
+          "codeRefs": ["web/local/wiki-impact-panel.ts", "web/local/wiki-impact.ts", "web/local/app.js#snapshot"],
+          "dir": "right",
+          "color": "#cf537a",
+          "fillColor": "#ffe8f0",
+          "lineColor": "#e894ad",
+          "borderColor": "#e894ad",
+          "fontWeight": "bold"
+        },
+        "children": [
+          {
+            "data": {
+              "uid": "impact-snapshot",
+              "text": "记录 Wiki 快照基线",
+              "sourceId": "impact-snapshot",
+              "role": "topic",
+              "note": "按绑定读取唯一章节，保存行范围、版本、内容 hash、摘要和关联 UID 到 .run/wiki-snapshots.json。",
+              "codeRefs": ["web/local/wiki-impact-panel.ts#saveWikiSnapshot", "web/local/wiki-impact.ts#snapshotWiki"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "impact-check",
+              "text": "检测 Wiki 章节变化",
+              "sourceId": "impact-check",
+              "role": "topic",
+              "note": "比较当前章节 hash 和基线，分类正文变化、标题改名、标题多义、章节删除、无权限或无基线。",
+              "codeRefs": ["web/local/wiki-impact-panel.ts#showWikiImpact", "web/local/wiki-impact.ts#impactWiki", "web/local/wiki-impact.ts#classify"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "impact-review",
+              "text": "选择受影响节点并复核",
+              "sourceId": "impact-review",
+              "role": "topic",
+              "note": "定位 item.nodeUids。人工确认后只标记该 UID 已复核，标题改名和删除章节不自动重绑定。",
+              "codeRefs": ["web/local/wiki-impact-panel.ts#showWikiImpact", "web/local/wiki-impact.ts#reviewWiki"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "impact-update",
+              "text": "确认内容后更新当前 .smm",
+              "sourceId": "impact-update",
+              "role": "topic",
+              "note": "当前实现提供章节读取、定位和复核状态。正文写回应由人工确认后编辑节点 text、note 或 wikiRefs，再调用 commit 产生新 doc。",
+              "codeRefs": ["web/local/wiki-server.ts#lookup", "web/local/app.js#editNode", "web/local/app.js#commit"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "impact-refresh",
+              "text": "refresh 并重新保存",
+              "sourceId": "impact-refresh",
+              "role": "topic",
+              "note": "commit 后重建索引、关系和差异面板，保留选中状态，写入草稿。用户确认后再保存 .smm 文件。",
+              "codeRefs": ["web/local/app.js#commit", "web/local/app.js#refresh", "web/local/app.js#save"]
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "data": {
+          "uid": "grp-save",
+          "text": "保存与冲突保护",
+          "sourceId": "grp-save",
+          "role": "group",
+          "note": "所有修改先在内存历史中形成新 doc，保存时检查打开文件是否被外部修改。",
+          "codeRefs": ["web/local/app.js#commit", "web/local/model.mjs#FileSession.save"],
+          "dir": "left",
+          "color": "#419951",
+          "fillColor": "#e5f7e8",
+          "lineColor": "#85c98c",
+          "borderColor": "#85c98c",
+          "fontWeight": "bold"
+        },
+        "children": [
+          {
+            "data": {
+              "uid": "save-commit",
+              "text": "clone、写入 history、refresh",
+              "sourceId": "save-commit",
+              "role": "topic",
+              "note": "编辑操作复制当前 doc，更新节点或关系后推进撤销历史，再刷新索引、视图和草稿。",
+              "codeRefs": ["web/local/app.js#commit", "web/local/model.mjs#clone"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "save-conflict",
+              "text": "检查外部修改",
+              "sourceId": "save-conflict",
+              "role": "topic",
+              "note": "保存前比较文件当前文本与打开时的 base。发现外部修改就停止写入并要求另存副本。",
+              "codeRefs": ["web/local/model.mjs#FileSession.save"]
+            },
+            "children": []
+          },
+          {
+            "data": {
+              "uid": "save-smm",
+              "text": "序列化并写回 .smm",
+              "sourceId": "save-smm",
+              "role": "topic",
+              "note": "通过 File System Access 写入完整 SMM，更新 saved 基线和文件会话。",
+              "codeRefs": ["web/local/app.js#save", "web/local/model.mjs#pack", "web/local/model.mjs#FileSession.save"]
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "layout": "logicalStructure",
+  "theme": {
+    "template": "default",
+    "config": {}
+  },
+  "view": {
+    "transform": {
+      "scaleX": 1,
+      "scaleY": 1,
+      "translateX": 0,
+      "translateY": 0
+    },
+    "state": {
+      "scale": 1,
+      "x": 0,
+      "y": 0,
+      "sx": 0,
+      "sy": 0
+    }
+  }
+}

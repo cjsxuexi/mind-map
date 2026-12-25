@@ -788,7 +788,85 @@ function relation(e, id) {
     div.append(chip(e.from), el('span', mark), chip(e.to))
     if (e.label) div.append(el('small', e.label))
   }
+  if (graphMode && !focus && e.edgeId) {
+    const actions = el('span', null, 'rel-actions')
+    actions.append(
+      button('编辑', () => editEdge(e)),
+      button('删除', () => {
+        if (!confirm('删除这条关系？')) return
+        commit(next => {
+          next.root.data.mmMeta.edges = next.root.data.mmMeta.edges.filter(
+            item => item.edgeId !== e.edgeId
+          )
+        })
+      })
+    )
+    div.append(actions)
+  }
   return div
+}
+function editEdge(edge) {
+  if (focus) return toast('聚焦时仅供阅读，请先返回')
+  dialog(
+    '编辑关系',
+    [
+      ['label', '关系标签', edge.label || ''],
+      [
+        'kind',
+        '方向',
+        [
+          ['单向', '-->'],
+          ['双向', '<-->'],
+          ['虚线', '-.->']
+        ]
+      ]
+    ],
+    (labelText, kind) => {
+      commit(next => {
+        const item = next.root.data.mmMeta.edges.find(
+          candidate => candidate.edgeId === edge.edgeId
+        )
+        if (!item) return
+        item.label = labelText
+        item.kind = kind
+      })
+    }
+  )
+}
+function addEdge() {
+  if (focus) return toast('聚焦时仅供阅读，请先返回')
+  const options = [...idx.values()]
+    .filter(row => row.uid !== selected)
+    .map(row => [row.path.join(' / '), row.uid])
+  if (!options.length) return toast('没有可连接的节点')
+  dialog(
+    '新增关系',
+    [
+      ['target', '目标节点', options],
+      ['label', '关系标签', ''],
+      [
+        'kind',
+        '方向',
+        [
+          ['单向', '-->'],
+          ['双向', '<-->'],
+          ['虚线', '-.->']
+        ]
+      ]
+    ],
+    (target, labelText, kind) => {
+      if (!target || target === selected) return
+      commit(next => {
+        next.root.data.mmMeta.edges.push({
+          edgeId: fresh(),
+          from: selected,
+          to: target,
+          label: labelText,
+          kind
+        })
+      })
+    }
+  )
 }
 function showInfo(keepChanges = false) {
   if (!keepChanges) showDetailsPane()
@@ -836,11 +914,14 @@ function showInfo(keepChanges = false) {
         ),
         chain
       )
+      title.append(button('新增关系', addEdge, 'plus'))
       list.append(title)
     } else list.append(el('h3', '上下游 · ' + adjacent.length), chain)
     adjacent.forEach(e => list.append(relation(e, selected)))
   } else if (graphMode && engine.nodes.has(selected)) {
-    list.append(el('h3', '原图未标注关联关系'))
+    const title = el('div', null, 'rel-title')
+    title.append(el('h3', '原图未标注关联关系'), button('新增关系', addEdge, 'plus'))
+    list.append(title)
   } else if (node.children?.length) {
     list.append(
       el('h3', memberHeading(node, graphMode) + ' · ' + node.children.length)
@@ -1346,7 +1427,15 @@ async function sample(name, link = null) {
     toast('校验失败，未打开登记的导图。请查看问题列表')
     return
   }
-  openDoc(prepare(raw), name, null, name, false, link)
+  const compiled = compileGraph(raw)
+  if (!compiled.ok) {
+    showValidation(compiled.report, true)
+    toast('编译失败，未打开登记的导图。请查看诊断列表')
+    return
+  }
+  const item = prepare(compiled.doc)
+  item.upgrade ||= compiled.upgraded
+  openDoc(item, name, null, name, false, link)
 }
 on('candidate', async () => {
   const files = (await publishedNames()).filter(

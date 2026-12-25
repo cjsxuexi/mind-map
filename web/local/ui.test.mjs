@@ -16,3 +16,9 @@ test('version diff controls expose only current and last presets', () => {
   assert.doesNotMatch(html, /当前提交（current）/)
   assert.doesNotMatch(html, /上次提交（last）/)
 })
+
+test('editor entry keeps the workbench view and exposes the classic editor separately', () => {
+  assert.match(html, /<base href="\/"\/>/)
+  assert.match(html, /id="editor" href="\.\/editor\/"/)
+  assert.match(html, /id="classicEditor" href="\.\/editor-classic\/"/)
+})

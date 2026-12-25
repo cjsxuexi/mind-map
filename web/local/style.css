@@ -1049,6 +1049,20 @@ body:has(.link-error) :is(aside, .toolbar, #hud, #save, #more) {
   color: var(--green);
   max-width: 50%;
 }
+.rel-actions {
+  display: flex;
+  gap: 3px;
+  max-width: none;
+  margin-left: auto;
+}
+.rel-actions button {
+  flex: none;
+  min-height: 22px;
+  padding: 2px 5px;
+  color: var(--green);
+  background: var(--wash);
+  font-size: 11px;
+}
 #all .rel {
   display: grid;
   grid-template-columns: 1fr auto 1fr;

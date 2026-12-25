@@ -137,6 +137,7 @@ import NodeImgPlacementToolbar from './NodeImgPlacementToolbar.vue'
 import NodeNoteSidebar from './NodeNoteSidebar.vue'
 import AiCreate from './AiCreate.vue'
 import AiChat from './AiChat.vue'
+import { compileGraphData, createGraphAdapter } from '@/utils/graphAdapter'
 
 // 注册插件
 MindMap.usePlugin(MiniMap)
@@ -216,7 +217,8 @@ export default {
       mindMapConfig: {},
       prevImg: '',
       storeConfigTimer: null,
-      showDragMask: false
+      showDragMask: false,
+      graphAdapter: null
     }
   },
   computed: {
@@ -342,19 +344,24 @@ export default {
     // 获取思维导图数据，实际应该调接口获取
     getData() {
       const api = getApi(this)
-      this.mindMapData = api.getData()
+      const data = api.getData()
+      const compiled = compileGraphData(data)
+      this.mindMapData = compiled.ok ? compiled.data : data
+      if (!compiled.ok) console.warn('SMM graph compile diagnostics', compiled.diagnostics)
       this.mindMapConfig = api.getConfig() || {}
     },
 
     // 存储数据当数据有变时
     bindSaveEvent() {
       this.onDataChange = () => {
-        getApi(this).storeData(this.mindMap.getData(true))
+        const compiled = this.graphAdapter?.compile()
+        if (compiled?.ok) getApi(this).storeData(compiled.data)
       }
       this.onViewDataChange = () => {
         clearTimeout(this.storeConfigTimer)
         this.storeConfigTimer = setTimeout(() => {
-          getApi(this).storeData(this.mindMap.getData(true))
+          const compiled = this.graphAdapter?.compile()
+          if (compiled?.ok) getApi(this).storeData(compiled.data)
         }, 300)
       }
       this.$bus.$on('data_change', this.onDataChange)
@@ -364,7 +371,12 @@ export default {
     // 手动保存
     manualSave() {
       const api = getApi(this)
-      api.storeData(this.mindMap.getData(true))
+      const compiled = this.graphAdapter?.compile()
+      if (!compiled?.ok) {
+        this.$message.error('导图关系图编译失败，未保存')
+        return
+      }
+      api.storeData(compiled.data)
       if (this.obsidian && this.$host && typeof this.$host.onSave === 'function') {
         api.save()
       }
@@ -413,6 +425,13 @@ export default {
         layout = exampleData.layout
         theme = exampleData.theme
         view = null
+      }
+      const compiled = compileGraphData({ root, layout, theme, view })
+      if (compiled.ok && compiled.data) {
+        root = compiled.data.root
+        layout = compiled.data.layout
+        theme = compiled.data.theme
+        view = compiled.data.view
       }
       this.mindMap = new MindMap({
         el: this.$refs.mindMapContainer,
@@ -528,6 +547,7 @@ export default {
           })
         }
       })
+      this.graphAdapter = createGraphAdapter(this.mindMap)
       const api = getApi(this)
       if (api.setMindMap) api.setMindMap(this.mindMap)
       this.loadPlugins()
@@ -606,6 +626,13 @@ export default {
     // 动态设置思维导图数据
     setData(data) {
       this.handleShowLoading()
+      const compiled = compileGraphData(data.root ? data : { root: data })
+      if (!compiled.ok || !compiled.data) {
+        this.handleHideLoading()
+        this.$message.error('导图关系图编译失败，未加载')
+        return
+      }
+      data = compiled.data
       let rootNodeData = null
       if (data.root) {
         this.mindMap.setFullData(data)

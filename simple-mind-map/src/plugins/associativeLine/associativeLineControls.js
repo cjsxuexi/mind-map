@@ -63,7 +63,9 @@ function onControlPointMousemove(e) {
   // 更新当前拖拽的控制点的位置
   this[this.mousedownControlPointKey].x(x - radius).y(y - radius)
   let [, , , node, toNode] = this.activeLine
-  let targetIndex = getAssociativeLineTargetIndex(node, toNode)
+  let targetIndex = Number.isInteger(this.activeLine[7])
+    ? this.activeLine[7]
+    : getAssociativeLineTargetIndex(node, toNode)
   let { associativeLinePoint, associativeLineTargetControlOffsets } =
     node.getData()
   associativeLinePoint = associativeLinePoint || []

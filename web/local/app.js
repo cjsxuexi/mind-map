@@ -16,6 +16,7 @@ import {
   statusName,
   severityName
 } from './validator.ts'
+import { compileGraph } from './graph-compiler.ts'
 import {
   initialMap,
   mapLinkDialog,
@@ -671,6 +672,21 @@ on('validate', async () => {
   if (!doc) return toast('请先打开一份导图')
   showValidation(await inspectMap(doc), true)
 })
+on('compile', async () => {
+  if (!doc) return
+  const result = compileGraph(doc, { wikiIndex: await wikiIndex() })
+  if (!result.ok) {
+    showValidation(result.report, true)
+    toast('编译失败，未写入文件')
+    return
+  }
+  doc = result.doc
+  edges = connections(doc)
+  saved = null
+  draw()
+  showInfo()
+  await save()
+})
 on('overviewTab', () => {
   diffHighlight = null
   setSidebarTab('overview')
@@ -1113,7 +1129,14 @@ async function loadFile(file, handle) {
     toast('校验失败，未打开源文件。请查看问题列表')
     return
   }
-  const item = prepare(raw)
+  const compiled = compileGraph(raw)
+  if (!compiled.ok) {
+    showValidation(compiled.report, true)
+    toast('编译失败，未打开源文件。请查看诊断列表')
+    return
+  }
+  const item = prepare(compiled.doc)
+  item.upgrade ||= compiled.upgraded
   if (
     item.upgrade &&
     !confirm(
@@ -1165,7 +1188,14 @@ function download(value, name) {
 async function save(as = false, copy = false, legacy = false) {
   if (saving) return
   const snapshot = doc
-  const output = copy ? prepare(doc, true).doc : doc
+  const source = copy ? prepare(doc, true).doc : doc
+  const compiled = compileGraph(source)
+  if (!compiled.ok) {
+    showValidation(compiled.report, true)
+    toast('编译失败，未写入文件')
+    return
+  }
+  const output = compiled.doc
   let target = as ? null : session
   const content = pack(output, legacy)
   const name = suggest(copy ? '-新图' : as || example ? '-副本' : '')

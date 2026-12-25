@@ -15,7 +15,8 @@ function createText(data) {
     if (
       !this.activeLine ||
       this.activeLine[3] !== data.node ||
-      this.activeLine[4] !== data.toNode
+      this.activeLine[4] !== data.toNode ||
+      this.activeLine[6] !== data.edgeIndex
     ) {
       this.setActiveLine({
         ...data,
@@ -68,7 +69,7 @@ function showEditTextBox(g) {
   } = this.getStyleConfig(node, toNode)
   let { defaultAssociativeLineText, nodeTextEditZIndex } = this.mindMap.opt
   let scale = this.mindMap.view.scale
-  let text = this.getText(node, toNode)
+  let text = this.getText(node, toNode, this.activeLine[6])
   let textLines = (text || defaultAssociativeLineText).split(/\n/gim)
   this.textEditNode.style.fontFamily = associativeLineTextFontFamily
   this.textEditNode.style.fontSize = associativeLineTextFontSize * scale + 'px'
@@ -131,17 +132,26 @@ function hideEditTextBox() {
   if (!this.showTextEdit) {
     return
   }
-  let [path, , text, node, toNode] = this.activeLine
+  let [path, , text, node, toNode, , edgeIndex] = this.activeLine
   let str = getStrWithBrFromHtml(this.textEditNode.innerHTML)
   // 如果是默认文本，那么不保存
   let isDefaultText = str === this.mindMap.opt.defaultAssociativeLineText
   str = isDefaultText ? '' : str
-  this.mindMap.execCommand('SET_NODE_DATA', node, {
-    associativeLineText: {
-      ...(node.getData('associativeLineText') || {}),
-      [toNode.getData('uid')]: str
+  if (Number.isInteger(edgeIndex) && typeof this.getGraphEdges === 'function') {
+    const edges = this.getGraphEdges()
+    if (edges && edges[edgeIndex]) {
+      const next = edges.slice()
+      next[edgeIndex] = { ...next[edgeIndex], label: str }
+      this.updateGraphEdges(next)
     }
-  })
+  } else {
+    this.mindMap.execCommand('SET_NODE_DATA', node, {
+      associativeLineText: {
+        ...(node.getData('associativeLineText') || {}),
+        [toNode.getData('uid')]: str
+      }
+    })
+  }
   this.textEditNode.style.display = 'none'
   this.textEditNode.innerHTML = ''
   this.setIsShowTextEdit(false)
@@ -150,7 +160,10 @@ function hideEditTextBox() {
 }
 
 // 获取某根关联线的文字
-function getText(node, toNode) {
+function getText(node, toNode, edgeIndex) {
+  if (Number.isInteger(edgeIndex) && typeof this.getGraphEdges === 'function') {
+    return this.getGraphEdges()?.[edgeIndex]?.label || ''
+  }
   let obj = node.getData('associativeLineText')
   if (!obj) {
     return ''

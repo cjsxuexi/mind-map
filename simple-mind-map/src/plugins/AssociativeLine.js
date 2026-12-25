@@ -1,4 +1,4 @@
-import { walk, bfsWalk, throttle } from '../utils'
+import { throttle } from '../utils'
 import { v4 as uuid } from 'uuid'
 import {
   getAssociativeLineTargetIndex,
@@ -147,6 +147,21 @@ class AssociativeLine {
     return res
   }
 
+  getGraphEdges() {
+    const root = this.mindMap.renderer.root
+    const meta = root && root.getData('mmMeta')
+    return meta && Array.isArray(meta.edges) ? meta.edges : null
+  }
+
+  updateGraphEdges(edges) {
+    const root = this.mindMap.renderer.root
+    if (!root) return
+    const meta = root.getData('mmMeta') || {}
+    this.mindMap.execCommand('SET_NODE_DATA', root, {
+      mmMeta: { ...meta, edges }
+    })
+  }
+
   // 实例销毁时清除关联线文字编辑框
   onBeforeDestroy() {
     this.hideEditTextBox()
@@ -245,6 +260,21 @@ class AssociativeLine {
       true,
       0
     )
+    const graphEdges = this.getGraphEdges()
+    if (graphEdges) {
+      const sourceIndexes = new Map()
+      graphEdges.forEach((edge, edgeIndex) => {
+        const node = idToNode.get(edge.from)
+        const toNode = idToNode.get(edge.to)
+        if (!node || !toNode) return
+        const targetIndex = sourceIndexes.get(edge.from) || 0
+        sourceIndexes.set(edge.from, targetIndex + 1)
+        const point = (node.getData('associativeLinePoint') || [])[targetIndex]
+        const [startPoint, endPoint] = this.updateAllLinesPos(node, toNode, point)
+        this.drawLine(startPoint, endPoint, node, toNode, edgeIndex, targetIndex)
+      })
+      return
+    }
     nodeToIds.forEach((ids, node) => {
       ids.forEach((uid, index) => {
         let toNode = idToNode.get(uid)
@@ -257,13 +287,13 @@ class AssociativeLine {
           toNode,
           associativeLinePoint
         )
-        this.drawLine(startPoint, endPoint, node, toNode)
+        this.drawLine(startPoint, endPoint, node, toNode, undefined, index)
       })
     })
   }
 
   // 绘制连接线
-  drawLine(startPoint, endPoint, node, toNode) {
+  drawLine(startPoint, endPoint, node, toNode, edgeIndex, targetIndex) {
     let {
       associativeLineWidth,
       associativeLineColor,
@@ -287,15 +317,26 @@ class AssociativeLine {
     )
     // 虚线
     let path = this.associativeLineDraw.path()
+    const graphEdge = Number.isInteger(edgeIndex)
+      ? this.getGraphEdges()?.[edgeIndex]
+      : null
     path
       .stroke({
         width: associativeLineWidth,
         color: associativeLineColor,
-        dasharray: associativeLineDasharray || '6,4'
+        dasharray: graphEdge
+          ? graphEdge.kind === '-.->'
+            ? '6,4'
+            : 'none'
+          : associativeLineDasharray || '6,4'
       })
       .fill({ color: 'none' })
     path.plot(pathStr)
     path.marker('end', marker)
+    if (graphEdge?.kind === '<-->') {
+      const startMarker = this.createMarker()
+      path.marker('start', startMarker)
+    }
     // 不可见的点击线
     let clickPath = this.associativeLineDraw.path()
     clickPath
@@ -311,7 +352,9 @@ class AssociativeLine {
       toNode,
       startPoint,
       endPoint,
-      controlPoints
+      controlPoints,
+      edgeIndex,
+      targetIndex
     })
     // 点击事件
     clickPath.click(e => {
@@ -325,7 +368,9 @@ class AssociativeLine {
         toNode,
         startPoint,
         endPoint,
-        controlPoints
+          controlPoints,
+          edgeIndex,
+          targetIndex
       })
     })
     // 双击进入关联线文本编辑状态
@@ -334,8 +379,8 @@ class AssociativeLine {
       this.showEditTextBox(text)
     })
     // 渲染关联线文字
-    this.renderText(this.getText(node, toNode), path, text, node, toNode)
-    this.lineList.push([path, clickPath, text, node, toNode])
+    this.renderText(this.getText(node, toNode, edgeIndex), path, text, node, toNode)
+    this.lineList.push([path, clickPath, text, node, toNode, edgeIndex, targetIndex])
   }
 
   // 更新当前激活连线的样式，一般在自定义了节点关联线的样式后调用
@@ -406,7 +451,9 @@ class AssociativeLine {
     toNode,
     startPoint,
     endPoint,
-    controlPoints
+    controlPoints,
+    edgeIndex,
+    targetIndex
   }) {
     let { associativeLineActiveColor } = this.getStyleConfig(node, toNode)
     // 如果当前存在激活节点，那么取消激活节点
@@ -414,11 +461,20 @@ class AssociativeLine {
     // 否则清除当前的关联线的激活状态，如果有的话
     this.clearActiveLine()
     // 保存当前激活的关联线信息
-    this.activeLine = [path, clickPath, text, node, toNode, markerPath]
+    this.activeLine = [
+      path,
+      clickPath,
+      text,
+      node,
+      toNode,
+      markerPath,
+      edgeIndex,
+      targetIndex
+    ]
     // 让不可见的点击线显示
     clickPath.stroke({ color: associativeLineActiveColor })
     // 如果没有输入过关联线文字，那么显示默认文字
-    if (!this.getText(node, toNode)) {
+    if (!this.getText(node, toNode, edgeIndex)) {
       this.renderText(
         this.mindMap.opt.defaultAssociativeLineText,
         path,
@@ -615,6 +671,20 @@ class AssociativeLine {
         uid
       })
     }
+    const graphEdges = this.getGraphEdges()
+    if (graphEdges) {
+      this.updateGraphEdges([
+        ...graphEdges,
+        {
+          edgeId: uuid(),
+          from: fromNode.getData('uid'),
+          to: uid,
+          label: '',
+          kind: '-->'
+        }
+      ])
+      return
+    }
     // 将目标节点id保存起来
     let list = fromNode.getData('associativeLineTargets') || []
     // 连线节点是否存在相同的id,存在则阻止添加关联线
@@ -668,7 +738,12 @@ class AssociativeLine {
   // 删除连接线
   removeLine() {
     if (!this.activeLine) return
-    let [, , , node, toNode] = this.activeLine
+    let [, , , node, toNode, , edgeIndex] = this.activeLine
+    const graphEdges = this.getGraphEdges()
+    if (graphEdges && Number.isInteger(edgeIndex)) {
+      this.updateGraphEdges(graphEdges.filter((_, index) => index !== edgeIndex))
+      return
+    }
     this.removeControls()
     let {
       associativeLineTargets,

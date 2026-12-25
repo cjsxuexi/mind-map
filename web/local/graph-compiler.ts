@@ -180,7 +180,7 @@ export function compileGraph(input: unknown, options: { wikiIndex?: unknown } = 
   if (!report.ok || !isRecord(input)) {
     return { ok: false, report, diagnostics: [], upgraded: false }
   }
-  const doc = clone(input)
+  const doc = clone(input) as any
   const data = doc.root.data as Record<string, unknown>
   const meta = (isRecord(data.mmMeta) ? data.mmMeta : {}) as Record<string, unknown>
   const diagnostics: CompileDiagnostic[] = []

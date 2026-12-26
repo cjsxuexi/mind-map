@@ -22,3 +22,12 @@ test('editor entry keeps the workbench view and exposes the classic editor separ
   assert.match(html, /id="editor" href="\.\/editor\/"/)
   assert.match(html, /id="classicEditor" href="\.\/editor-classic\/"/)
 })
+
+test('recall controls are isolated from the SMM document', () => {
+  assert.match(html, /id="recallTab"/)
+  assert.match(html, /id="recallPane"/)
+  assert.match(html, /id="recallQueue"/)
+  assert.match(html, /id="studyReveal"/)
+  assert.match(html, /id="studyStop"/)
+  assert.match(html, /复习记录只保存在当前浏览器，不写入 \.smm 文件/)
+})

@@ -52,6 +52,18 @@ import {
   pack,
   FileSession
 } from './model.mjs'
+import {
+  answerRecord,
+  createRecord,
+  dueRecords,
+  exportCsv,
+  importCsv,
+  loadRecords,
+  mergeRecords,
+  starterTemplate,
+  saveRecords,
+  upsertRecord
+} from './recall.ts'
 const $ = id => document.getElementById(id)
 const el = (tag, text, cls) => {
   const e = document.createElement(tag)
@@ -174,7 +186,12 @@ let saving = false,
   cacheError = false,
   version = 0,
   sidebarTab = 'overview',
-  diffHighlight = null
+  diffHighlight = null,
+  recallRecords = [],
+  studyActive = false,
+  studyReveal = 0,
+  studySnapshot = null,
+  studyTarget = ''
 function dirty() {
   return saved !== doc
 }
@@ -228,6 +245,189 @@ function remember() {
   }
   status()
 }
+function recallMapId() {
+  return doc ? meta(doc).mapId : ''
+}
+function loadRecallRecords() {
+  try {
+    recallRecords = loadRecords(window.localStorage)
+  } catch {
+    recallRecords = []
+    toast('复习记录不可用，仍可浏览导图')
+  }
+  renderRecall()
+}
+function persistRecall() {
+  try {
+    saveRecords(window.localStorage, recallRecords)
+  } catch {
+    toast('复习记录保存失败')
+  }
+  renderRecall()
+}
+function recallRows() {
+  const mapId = recallMapId()
+  return recallRecords
+    .filter(record => record.mapId === mapId)
+    .sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt))
+}
+function renderRecall() {
+  const list = $('recallQueue')
+  if (!list || !doc) return
+  list.replaceChildren()
+  const rows = recallRows()
+  const due = dueRecords(rows, recallMapId())
+  list.append(el('p', rows.length
+    ? `当前图有 ${rows.length} 个复习项，其中 ${due.length} 个到期。`
+    : '还没有复习项。先选中一个节点并标记为题目或文章。'))
+  for (const record of rows) {
+    const stale = !idx.has(record.uid)
+    const row = el('div', null, 'recall-row' + (stale ? ' stale' : ''))
+    const action = button(
+      stale ? '来源已失效 · ' + record.uid : label(idx.get(record.uid).node),
+      () => {
+        if (stale) return toast('来源已失效，不会按同名节点自动绑定')
+        pick(record.uid, true)
+      }
+    )
+    row.append(
+      action,
+      el('small', `${record.kind === 'question' ? '题目' : '文章'} · 到期 ${record.dueAt.slice(0, 10)} · 错因 ${record.mistakes.length} 条`)
+    )
+    list.append(row)
+  }
+  renderStudy()
+}
+function currentRecall() {
+  return recallRecords.find(
+    record => record.mapId === recallMapId() && record.uid === studyTarget
+  )
+}
+function renderStudy() {
+  const pane = $('studyPane')
+  if (!pane) return
+  pane.hidden = !studyActive
+  if (!studyActive) return
+  const record = currentRecall()
+  const node = idx.get(studyTarget)?.node
+  $('studyState').textContent =
+    `${record?.kind === 'article' ? '文章复习' : '题目自测'} · ${node ? label(node) : studyTarget} · ` +
+    (studyReveal === 0 ? '只看题面，先自行复述' : studyReveal === 1 ? '提示已揭晓，再回忆答案' : '答案已揭晓，可记录结果')
+  $('studyReveal').textContent = studyReveal === 0 ? '揭晓提示' : '揭晓答案'
+  $('studyReveal').disabled = studyReveal >= 2
+  $('studyCorrect').disabled = studyReveal < 2
+}
+function startStudy(record) {
+  if (!doc || graphMode) return toast('自测请在普通导图视图中进行')
+  if (!record || !idx.has(record.uid)) return toast('复习项来源已失效，请检查队列')
+  studySnapshot = snapshot()
+  studyTarget = record.uid
+  studyActive = true
+  studyReveal = 0
+  selected = record.uid
+  collapsed = new Set(studySnapshot.collapsed)
+  const node = idx.get(record.uid).node
+  for (const child of node.children || []) collapsed.add(child.data.uid)
+  document.body.classList.add('study-active')
+  setSidebarTab('recall')
+  draw(studySnapshot.view)
+  showInfo()
+  renderStudy()
+  status()
+}
+function stopStudy() {
+  if (!studyActive) return
+  const snapshot = studySnapshot
+  studyActive = false
+  studyReveal = 0
+  studySnapshot = null
+  studyTarget = ''
+  document.body.classList.remove('study-active')
+  if (snapshot) {
+    focus = snapshot.focus
+    selected = idx.has(snapshot.selected) ? snapshot.selected : doc.root.data.uid
+    collapsed = snapshot.collapsed
+    draw(snapshot.view)
+  }
+  setSidebarTab('overview')
+  showInfo()
+  status()
+  renderStudy()
+  renderRecall()
+}
+function revealStudy() {
+  if (!studyActive) return
+  const node = idx.get(studyTarget)?.node
+  if (!node) return stopStudy()
+  studyReveal += 1
+  if (studyReveal === 1 && node.children?.[0]) collapsed.delete(node.children[0].data.uid)
+  if (studyReveal >= 2) for (const child of node.children || []) collapsed.delete(child.data.uid)
+  draw()
+  showInfo()
+  renderStudy()
+}
+function answerStudy(answer) {
+  const record = currentRecall()
+  if (!record || studyReveal < 2) return toast('请先揭晓答案')
+  const apply = mistake => {
+    recallRecords = upsertRecord(recallRecords, answerRecord(record, answer, new Date(), mistake))
+    persistRecall()
+    stopStudy()
+  }
+  if (answer === 'missed') {
+    dialog('记录错因', [['memo', '这次漏掉的条件或错因', '']], apply)
+    return
+  }
+  apply('')
+}
+function addRecall(kind) {
+  if (!doc || !selected || studyActive) return
+  const existing = recallRecords.find(record => record.mapId === recallMapId() && record.uid === selected)
+  recallRecords = upsertRecord(
+    recallRecords,
+    existing ? { ...existing, kind } : createRecord(recallMapId(), selected, kind)
+  )
+  persistRecall()
+  toast(existing ? '该节点已在复习清单中' : '已加入复习清单')
+}
+function addRecallTemplate() {
+  if (!doc || !selected || studyActive) return
+  const record = recallRecords.find(item => item.mapId === recallMapId() && item.uid === selected)
+  const kind = record?.kind || 'question'
+  const parent = idx.get(selected)?.node
+  if (!parent) return
+  commit(next => {
+    const target = indexMap(next).get(selected).node
+    const children = target.children || (target.children = [])
+    for (const text of starterTemplate(kind)) children.push({ data: { text, uid: fresh() }, children: [] })
+  })
+  toast(`已生成${kind === 'question' ? '题目' : '文章'}起步结构`)
+}
+function startRecall() {
+  const record = dueRecords(recallRows(), recallMapId()).find(item => idx.has(item.uid))
+  if (!record) return toast(recallRows().length ? '到期项的来源已失效' : '当前图没有到期复习项')
+  startStudy(record)
+}
+function exportRecall() {
+  const csv = exportCsv(recallRecords)
+  const link = el('a')
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  link.download = 'mind-map-recall.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000)
+  toast('已请求下载复习 CSV')
+}
+async function importRecall(file) {
+  if (!file) return
+  try {
+    const incoming = importCsv(await file.text())
+    recallRecords = mergeRecords(recallRecords, incoming)
+    persistRecall()
+    toast(`已导入 ${incoming.length} 条复习记录`)
+  } catch (error) {
+    toast('导入失败 · ' + error.message)
+  }
+}
 function openDoc(
   item,
   name,
@@ -236,6 +436,11 @@ function openDoc(
   edited = false,
   link = null
 ) {
+  studyActive = false
+  studyReveal = 0
+  studySnapshot = null
+  studyTarget = ''
+  document.body.classList.remove('study-active')
   const view = readView(item.doc)
   const ancestors =
     link && resolveTargets(link, meta(item.doc).mapId, view.idx, view.graph)
@@ -282,6 +487,7 @@ function openDoc(
   setSidebarTab('overview')
   draw()
   showInfo()
+  loadRecallRecords()
   status()
 }
 function exitTargets() {
@@ -337,6 +543,7 @@ function refresh() {
   }
   draw()
   showInfo()
+  renderRecall()
   remember()
 }
 function paintDiffHighlight() {
@@ -366,7 +573,7 @@ function paintDiffHighlight() {
 function paint() {
   if (targets.size) updateTargets($('linkTargets'), selected)
   if (graphMode) {
-    const activeSelection = sidebarTab === 'diff' ? '' : selected
+    const activeSelection = sidebarTab === 'diff' || sidebarTab === 'recall' ? '' : selected
     $('stats').textContent = engine.highlight(activeSelection, targets)
     for (const b of $('legend').children)
       b.classList.toggle('active', b.dataset.group === selected)
@@ -391,7 +598,7 @@ function paint() {
       group.dataset.uid = n.uid
       group.classList.toggle(
         'chosen',
-        sidebarTab !== 'diff' && selected === n.uid
+        sidebarTab !== 'diff' && sidebarTab !== 'recall' && selected === n.uid
       )
       group.classList.toggle('wiki-target', targets.has(n.uid))
     }
@@ -419,18 +626,18 @@ function draw(previous = null) {
       root,
       positions: Array.isArray(graphLayout?.nodes) ? graphLayout.nodes : [],
       choose: id => {
-        if (sidebarTab === 'diff') {
+        if (sidebarTab === 'diff' || sidebarTab === 'recall') {
           selected = id
           paint()
         } else pick(id, id !== root)
       },
       edit: id => {
-        if (sidebarTab === 'diff') selected = id
+        if (sidebarTab === 'diff' || sidebarTab === 'recall') selected = id
         else pick(id, true)
-        editNode()
+        if (sidebarTab !== 'recall' && !studyActive) editNode()
       },
       edgeSelected: edge => {
-        if (sidebarTab === 'diff') return
+        if (sidebarTab === 'diff' || sidebarTab === 'recall' || studyActive) return
         if (!idx.has(edge.from)) return
         selected = edge.from
         showInfo(true)
@@ -556,12 +763,15 @@ function draw(previous = null) {
     if (e.detail === 2) {
       if (e.target.closest('image')) preview()
       else {
-        if (sidebarTab === 'diff') selected = n.uid
-        editNode()
+        if (sidebarTab === 'diff' || sidebarTab === 'recall') {
+          selected = n.uid
+          paint()
+        }
+        if (sidebarTab !== 'recall' && !studyActive) editNode()
       }
       return
     }
-    if (sidebarTab === 'diff') {
+    if (sidebarTab === 'diff' || sidebarTab === 'recall') {
       selected = n.uid
       paint()
     } else pick(n.uid, true)
@@ -578,7 +788,7 @@ function draw(previous = null) {
     preview()
   })
   engine.on('node_mousedown', (n, e) => {
-    if (e.button !== 0 || !idx.get(n.uid)?.parent || focus) return
+    if (e.button !== 0 || !idx.get(n.uid)?.parent || focus || studyActive) return
     e.stopPropagation()
     let dest
     function hover(evt) {
@@ -728,13 +938,35 @@ on('compile', async () => {
   await save()
 })
 on('overviewTab', () => {
+  if (studyActive) return stopStudy()
   diffHighlight = null
   setSidebarTab('overview')
   showInfo(true)
 })
 on('diffTab', () => {
+  if (studyActive) return toast('请先退出自测')
   if (!doc) return toast('请先打开一份导图')
   setSidebarTab('diff')
+})
+on('recallTab', () => {
+  if (!doc) return toast('请先打开一份导图')
+  setSidebarTab('recall')
+  renderRecall()
+})
+on('recallQuestion', () => addRecall('question'))
+on('recallArticle', () => addRecall('article'))
+on('recallTemplate', addRecallTemplate)
+on('recallStart', startRecall)
+on('studyReveal', revealStudy)
+on('studyMissed', () => answerStudy('missed'))
+on('studyCorrect', () => answerStudy('correct'))
+on('studyStop', stopStudy)
+on('recallExport', exportRecall)
+on('recallImport', () => $('recallCsv').click())
+$('recallCsv').onchange = safe(e => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  return importRecall(file)
 })
 on('diff-ref-compare', () => compareDiffRef())
 on('diff-ref-preset', () => selectDiffPreset())
@@ -745,6 +977,10 @@ new ResizeObserver(() => {
   }
 }).observe($('canvas'))
 function hits() {
+  if (studyActive) {
+    $('hits').hidden = true
+    return
+  }
   const q = $('search')
       .value.trim()
       .toLowerCase(),
@@ -788,12 +1024,17 @@ function showDetailsPane() {
 function setSidebarTab(tab) {
   sidebarTab = tab
   const overview = tab === 'overview'
+  const diff = tab === 'diff'
+  const recall = tab === 'recall'
   $('info').hidden = !overview
-  $('diffPane').hidden = overview
+  $('diffPane').hidden = !diff
+  $('recallPane').hidden = !recall
   $('overviewTab').setAttribute('aria-selected', String(overview))
-  $('diffTab').setAttribute('aria-selected', String(!overview))
+  $('diffTab').setAttribute('aria-selected', String(diff))
+  $('recallTab').setAttribute('aria-selected', String(recall))
   $('overviewTab').classList.toggle('active', overview)
-  $('diffTab').classList.toggle('active', !overview)
+  $('diffTab').classList.toggle('active', diff)
+  $('recallTab').classList.toggle('active', recall)
   if (engine && (!graphMode || typeof engine.highlight === 'function')) paint()
 }
 function chip(id) {
@@ -909,20 +1150,22 @@ function addEdge() {
   )
 }
 function showInfo(keepChanges = false) {
-  if (!keepChanges) showDetailsPane()
+  if (!keepChanges && !studyActive) showDetailsPane()
   const { node, path, parent } = idx.get(selected),
     d = node.data
+  const masked = studyActive && selected === studyTarget && studyReveal < 2
   $('crumb').textContent = path.slice(0, -1).join('  /  ') || '全图概览'
   $('title').textContent = label(node)
   $('uid').textContent = selected
-  $('note').textContent = d.note || '暂无备注'
-  showWiki($('refs'), d.wikiRefs, !!focus, toast, refs => {
+  $('note').textContent = masked ? '（自测中，揭晓答案后查看）' : d.note || '暂无备注'
+  if (masked) $('refs').replaceChildren()
+  else showWiki($('refs'), d.wikiRefs, !!focus, toast, refs => {
     if (focus || idx.get(selected)?.node.data !== d) return
     commit(next => {
       indexMap(next).get(selected).node.data.wikiRefs = refs
     })
   })
-  const url = imageUrl(doc, d)
+  const url = masked ? '' : imageUrl(doc, d)
   $('thumb').hidden = !url
   $('remove').hidden = !d.image
   if (url) $('thumb').src = url
@@ -933,10 +1176,10 @@ function showInfo(keepChanges = false) {
     ? '无法读取，选择本地图'
     : '添加图片'
   $('photo').title = '也可以按 Ctrl+V 粘贴截图'
-  $('duplicate').disabled = $('move').disabled = !parent || !!focus
+  $('duplicate').disabled = $('move').disabled = !parent || !!focus || studyActive
   $('edit').disabled = $('add').disabled = $('photo').disabled = $(
     'remove'
-  ).disabled = !!focus
+  ).disabled = !!focus || studyActive
   const list = $('relations')
   list.replaceChildren()
   const adjacent = edges.filter(e => e.from === selected || e.to === selected)
@@ -1170,7 +1413,7 @@ on('move', () => {
 on('photo', () => $('picture').click())
 on('remove', () => commit(next => setImage(next, selected, null)))
 function preview() {
-  if ($('thumb').hidden) return
+  if (studyActive || $('thumb').hidden) return
   $('viewer').querySelector('img').src = $('thumb').src
   $('viewer').showModal()
 }
@@ -1433,6 +1676,11 @@ document.addEventListener('keydown', e => {
   if (!doc || document.querySelector('dialog[open]')) return
   const key = e.key.toLowerCase()
   if (key === 'escape') {
+    if (studyActive) {
+      e.preventDefault()
+      stopStudy()
+      return
+    }
     $('menu').hidden = true
     $('hits').hidden = true
     $('search').blur()

@@ -690,6 +690,58 @@ aside {
   padding: 17px 0 32px;
   overflow-wrap: anywhere;
 }
+#recallPane {
+  padding: 17px 0 32px;
+  overflow-wrap: anywhere;
+}
+.recall-actions,
+.study-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 12px 0;
+}
+.recall-actions button,
+.study-actions button {
+  font-size: 12px;
+}
+#recallQueue {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.recall-row {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 10px;
+  background: #fbfdfe;
+}
+.recall-row button {
+  width: 100%;
+  text-align: left;
+  padding: 0;
+}
+.recall-row small,
+.study-state {
+  color: var(--muted);
+  font-size: 12px;
+}
+.recall-row.stale {
+  border-color: #d79b52;
+  background: #fffaf1;
+}
+.study-state {
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  line-height: 1.6;
+}
+.study-active #note,
+.study-active #media,
+.study-active #refs,
+.study-active #relations {
+  visibility: hidden;
+}
 .diff-pane-head h1 {
   margin: 0 0 4px;
 }

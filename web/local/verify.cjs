@@ -150,8 +150,8 @@ const thousand = () => {
     }
     await checkLayout()
     await shot('full')
-    const editableWire = $('.wire[data-from="system-gw"][data-to="system-dev"]').first()
-    await editableWire.click({ force: true })
+    const editableWire = $('.wire-hit[data-from="system-gw"][data-to="system-dev"]').first()
+    await editableWire.dispatchEvent('click')
     await $('#dialog[open]').waitFor()
     assert.equal(await $('#caption').innerText(), '编辑关系')
     assert.ok((await $('#label').inputValue()).length > 0)

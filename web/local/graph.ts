@@ -13,6 +13,7 @@ interface GraphOptions {
   positions?: readonly GraphPosition[]
   choose: (uid: string) => void
   edit: (uid: string) => void
+  edgeSelected?: (edge: Edge) => void
   scaleChanged: (scale: number) => void
   positionsChanged?: (positions: GraphPosition[]) => void
 }
@@ -125,6 +126,7 @@ export function graph({
   positions = [],
   choose,
   edit,
+  edgeSelected,
   scaleChanged,
   positionsChanged
 }: GraphOptions) {
@@ -169,11 +171,43 @@ export function graph({
     captions = svg(layer, 'g')
   const paths = links.map(link => {
     const { a, b, edge } = link
+    const hit = svg(wires, 'path', {
+      class: 'wire-hit',
+      'data-from': a.uid,
+      'data-to': b.uid,
+      ...(edge.edgeId ? { 'data-edge-id': edge.edgeId } : {}),
+      ...(edge.edgeId ? { role: 'button', tabindex: '0' } : {}),
+      ...(edge.edgeId
+        ? { 'aria-label': '编辑关系 ' + label(a.node) + ' → ' + label(b.node) }
+        : {})
+    })
     const path = svg(wires, 'path', {
       class: 'wire',
       'data-from': a.uid,
-      'data-to': b.uid
+      'data-to': b.uid,
+      ...(edge.edgeId ? { 'data-edge-id': edge.edgeId } : {})
     })
+    const select = (event: Event) => {
+      event.stopPropagation()
+      for (const item of paths) {
+        item.path.classList.toggle('selected', item.link === link)
+        item.hit.classList.toggle('selected', item.link === link)
+      }
+      path.classList.add('selected')
+      hit.classList.add('selected')
+      edgeSelected?.(edge)
+    }
+    if (edge.edgeId) {
+      hit.onpointerdown = event => event.stopPropagation()
+      hit.onclick = select
+      hit.onkeydown = event => {
+        if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          select(event)
+        }
+      }
+      path.onclick = select
+    }
     if (edge.kind === '-.->') path.setAttribute('stroke-dasharray', '6 5')
     const arrow =
       edge.kind === '<-->' ? ' ↔ ' : edge.kind === '-.->' ? ' ⇢ ' : ' → '
@@ -183,7 +217,7 @@ export function graph({
       {},
       label(a.node) + arrow + label(b.node) + '  ' + (edge.label || '')
     )
-    return { link, path, caption: edgeLabel(captions, path, edge.label) }
+    return { link, path, hit, caption: edgeLabel(captions, path, edge.label) }
   })
   const points = [...nodes.values()].map(p => {
     const title = label(p.node)
@@ -252,9 +286,11 @@ export function graph({
     for (const { p, g } of points)
       if (!moved || p === moved)
         g.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')')
-    for (const { link, path, caption } of paths) {
+    for (const { link, path, hit, caption } of paths) {
       if (moved && link.a !== moved && link.b !== moved) continue
-      path.setAttribute('d', line(link))
+      const d = line(link)
+      path.setAttribute('d', d)
+      hit.setAttribute('d', d)
       if (moved && caption) {
         const center = path.getPointAtLength(path.getTotalLength() / 2)
         caption.move(center.x, center.y)
@@ -346,6 +382,7 @@ export function graph({
   frame.onpointerdown = e => {
     if (e.button !== 0 || drag) return
     if (!(e.target instanceof Element)) return
+    if (e.target.closest('.wire, .wire-hit')) return
     const target = e.target.closest<SVGGElement>('.point')
     const p = nodes.get(target?.dataset.uid ?? '')
     drag = {

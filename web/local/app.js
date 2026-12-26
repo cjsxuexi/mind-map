@@ -429,6 +429,13 @@ function draw(previous = null) {
         else pick(id, true)
         editNode()
       },
+      edgeSelected: edge => {
+        if (sidebarTab === 'diff') return
+        if (!idx.has(edge.from)) return
+        selected = edge.from
+        showInfo(true)
+        editEdge(edge)
+      },
       scaleChanged: s => {
         $('scale').textContent = Math.round(s * 100) + '%'
       },

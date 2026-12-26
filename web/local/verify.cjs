@@ -150,6 +150,13 @@ const thousand = () => {
     }
     await checkLayout()
     await shot('full')
+    const editableWire = $('.wire[data-from="system-gw"][data-to="system-dev"]').first()
+    await editableWire.click({ force: true })
+    await $('#dialog[open]').waitFor()
+    assert.equal(await $('#caption').innerText(), '编辑关系')
+    assert.ok((await $('#label').inputValue()).length > 0)
+    await click('#cancel')
+    await graphOnly()
     const invalid = structuredClone(system)
     invalid.root.data.mmMeta.edges[0].to = 'absent'
     await open(invalid)

@@ -58,6 +58,22 @@ test('compiles a full SMM copy with stable layout and parallel edges', () => {
   assert.deepEqual(again.doc.root.data.mmMeta.graphLayout, result.doc.root.data.mmMeta.graphLayout)
 })
 
+test('recompilation preserves edited graph node positions', () => {
+  const result = compileGraph(sample())
+  assert.equal(result.ok, true)
+  const moved = result.doc.root.data.mmMeta.graphLayout.nodes.find(
+    node => node.uid === 'a'
+  )
+  moved.x = 777
+  moved.y = 291
+  const reopened = compileGraph(result.doc)
+  assert.equal(reopened.ok, true)
+  const restored = reopened.doc.root.data.mmMeta.graphLayout.nodes.find(
+    node => node.uid === 'a'
+  )
+  assert.deepEqual({ x: restored.x, y: restored.y }, { x: 777, y: 291 })
+})
+
 test('legacy associativeLineTargets has an explicit migration diagnostic', () => {
   const doc = sample()
   delete doc.root.data.mmMeta.edges

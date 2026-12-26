@@ -10,9 +10,17 @@ interface GraphOptions {
   idx: NodeIndex
   edges: Edge[]
   root: string
+  positions?: readonly GraphPosition[]
   choose: (uid: string) => void
   edit: (uid: string) => void
   scaleChanged: (scale: number) => void
+  positionsChanged?: (positions: GraphPosition[]) => void
+}
+
+export interface GraphPosition {
+  uid: string
+  x: number
+  y: number
 }
 
 interface Dot {
@@ -114,11 +122,23 @@ export function graph({
   idx,
   edges,
   root,
+  positions = [],
   choose,
   edit,
-  scaleChanged
+  scaleChanged,
+  positionsChanged
 }: GraphOptions) {
   const { nodes, groups, links } = topology(idx, edges)
+  const storedPositions = new Map(
+    positions
+      .filter(
+        position =>
+          typeof position?.uid === 'string' &&
+          Number.isFinite(position.x) &&
+          Number.isFinite(position.y)
+      )
+      .map(position => [position.uid, position])
+  )
   const color = (id?: string) =>
     colors[(groups.get(id ?? '') ?? -1) % colors.length] || '#59748e'
   const frame = svg(canvas, 'svg', {
@@ -257,6 +277,12 @@ export function graph({
   function arrange() {
     repositioned = false
     layout(nodes, width, height)
+    for (const point of nodes.values()) {
+      const saved = storedPositions.get(point.uid)
+      if (!saved) continue
+      point.x = saved.x
+      point.y = saved.y
+    }
     move()
     annotate()
   }
@@ -354,7 +380,16 @@ export function graph({
     const { p, moved } = drag
     drag = null
     if (!moved) choose(p?.uid || root)
-    else if (p) annotate()
+    else if (p) {
+      annotate()
+      const next = [...nodes.values()].map(point => ({
+        uid: point.uid,
+        x: point.x,
+        y: point.y
+      }))
+      next.forEach(position => storedPositions.set(position.uid, position))
+      positionsChanged?.(next)
+    }
   }
   frame.onpointercancel = frame.onlostpointercapture = e => {
     if (drag?.id !== e.pointerId) return

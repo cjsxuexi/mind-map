@@ -411,11 +411,13 @@ function draw(previous = null) {
   $('legend').replaceChildren()
   if (graphMode) {
     const root = doc.root.data.uid
+    const graphLayout = doc.root.data.mmMeta?.graphLayout
     engine = graph({
       canvas: $('canvas'),
       idx,
       edges,
       root,
+      positions: Array.isArray(graphLayout?.nodes) ? graphLayout.nodes : [],
       choose: id => {
         if (sidebarTab === 'diff') {
           selected = id
@@ -429,6 +431,37 @@ function draw(previous = null) {
       },
       scaleChanged: s => {
         $('scale').textContent = Math.round(s * 100) + '%'
+      },
+      positionsChanged: positions => {
+        commit(next => {
+          const data = next.root.data
+          const meta = (data.mmMeta ||= {})
+          const current =
+            meta.graphLayout &&
+            typeof meta.graphLayout === 'object' &&
+            !Array.isArray(meta.graphLayout)
+              ? meta.graphLayout
+              : { version: 1, nodes: [], edges: [] }
+          const nodes = Array.isArray(current.nodes) ? current.nodes : []
+          const byUid = new Map(
+            nodes
+              .filter(node => node && typeof node.uid === 'string')
+              .map(node => [node.uid, node])
+          )
+          positions.forEach(position => {
+            const previous = byUid.get(position.uid)
+            byUid.set(position.uid, {
+              ...(previous || {}),
+              uid: position.uid,
+              x: position.x,
+              y: position.y
+            })
+          })
+          current.version = 1
+          current.nodes = [...byUid.values()]
+          data.mmMeta = meta
+          meta.graphLayout = current
+        })
       }
     })
     for (const [id] of engine.groups) {

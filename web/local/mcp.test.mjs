@@ -33,7 +33,17 @@ function sample(mapId = 'demo') {
       },
       children: [
         { data: { uid: 'timeout-a', text: '超时', note: 'A 等待' }, children: [] },
-        { data: { uid: 'timeout-b', text: '超时', note: '等待', image: 'hero', imageSize: { width: 10, height: 10 } }, children: [] }
+        {
+          data: {
+            uid: 'timeout-b',
+            text: '超时',
+            note: '等待',
+            image: 'hero',
+            imageSize: { width: 10, height: 10 },
+            generalization: [{ uid: 'timeout-summary', text: '摘要' }]
+          },
+          children: []
+        }
       ]
     },
     layout: 'mindMap'
@@ -70,7 +80,7 @@ test('Agent MCP reads, searches, checks and returns safe node details', () => {
 
     const map = service.call('get_map', { alias: 'demo' })
     assert.equal(map.mapId, 'demo')
-    assert.equal(map.nodeCount, 3)
+    assert.equal(map.nodeCount, 4)
     assert.equal(map.nodes.some(node => node.uid === 'timeout-b'), true)
     assert.equal(typeof map.sha256, 'string')
 
@@ -80,6 +90,10 @@ test('Agent MCP reads, searches, checks and returns safe node details', () => {
     assert.equal(node.note, '等待')
     assert.equal(node.image.key, 'hero')
     assert.equal('data' in node, false)
+    const summary = service.call('get_node', { alias: 'demo', uid: 'timeout-summary' })
+    assert.equal(summary.parentUid, 'timeout-b')
+    assert.equal(summary.title, '摘要')
+    assert.equal(service.call('search_nodes', { alias: 'demo', text: '摘要' }).items[0].uid, 'timeout-summary')
     assert.equal(service.call('check_map', { alias: 'demo' }).report.ok, true)
   } finally {
     fs.rmSync(item.dir, { recursive: true, force: true })
@@ -156,6 +170,15 @@ test('Agent MCP rejects stale bases, read-only writes and unsafe configuration',
       base: { sha256: before.sha256, gitHead: before.gitHead },
       ops: [{ op: 'set', uid: 'timeout-b', field: 'note', old: '等待', value: '新值' }]
     }), error => code(error) === 'READ_ONLY')
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'mind-map-mcp-outside-'))
+    const junction = path.join(item.dir, 'outside-link')
+    try {
+      fs.symlinkSync(outside, junction, 'junction')
+      assert.throws(() => new McpService({ root: item.dir, aliases: { linked: 'outside-link/demo.smm' } }), error => code(error) === 'PATH_FORBIDDEN')
+    } finally {
+      fs.rmSync(junction, { recursive: true, force: true })
+      fs.rmSync(outside, { recursive: true, force: true })
+    }
   } finally {
     fs.rmSync(item.dir, { recursive: true, force: true })
   }

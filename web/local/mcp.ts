@@ -4,7 +4,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { compareMaps } from './diff.ts'
 import { readGitMap } from './git-source.ts'
-import { label, moveNode, rows } from './model.mjs'
+import { label, moveNode, roots } from './model.mjs'
 import { validateMap } from './validator.ts'
 
 type RecordValue = Record<string, unknown>
@@ -103,6 +103,14 @@ function pathRelative(root: string, candidate: string): string {
   return relative
 }
 
+function canonicalWithinRoot(root: string, candidate: string) {
+  const probe = fs.existsSync(candidate) ? candidate : path.dirname(candidate)
+  const real = fs.realpathSync.native(probe)
+  const relative = path.relative(root, real)
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
+    fail('PATH_FORBIDDEN', '路径必须位于配置根目录内')
+}
+
 function rejectReparsePoints(root: string, candidate: string) {
   const relative = path.relative(root, candidate)
   let current = root
@@ -174,9 +182,33 @@ function page<T>(items: T[], cursor: unknown, pageSize: unknown) {
 }
 
 function nodeAt(doc: RecordValue, uid: string) {
-  const found = rows(doc).find(row => row.uid === uid)
+  const found = mcpRows(doc).find(row => row.uid === uid)
   if (!found) fail('UID_NOT_FOUND', '找不到节点 ' + uid)
   return found
+}
+
+function mcpRows(doc: RecordValue) {
+  const result: Array<{ node: any; parent: any; path: string[]; uid: string; generalization: boolean }> = []
+  const visit = (node: any, parent: any, parentPath: string[]) => {
+    if (!node?.data || !Array.isArray(node.children ?? [])) fail('SCHEMA_INVALID', '节点结构无效')
+    const nextPath = parentPath.concat(label(node))
+    result.push({ node, parent, path: nextPath, uid: node.data.uid, generalization: false })
+    if (Array.isArray(node.data.generalization)) {
+      for (const summary of node.data.generalization) {
+        if (!summary || typeof summary !== 'object' || typeof summary.uid !== 'string') fail('SCHEMA_INVALID', '概要节点结构无效')
+        result.push({
+          node: { data: summary, children: [] },
+          parent: node,
+          path: nextPath.concat('概要', label({ data: summary })),
+          uid: summary.uid,
+          generalization: true
+        })
+      }
+    }
+    for (const child of node.children || []) visit(child, node, nextPath)
+  }
+  for (const root of roots(doc)) visit(root, null, [])
+  return result
 }
 
 function mapId(doc: RecordValue): string {
@@ -231,6 +263,7 @@ export class McpService {
       const relative = safeRelative(relativeValue)
       const file = path.resolve(root, relative)
       pathRelative(root, file)
+      canonicalWithinRoot(root, file)
       rejectReparsePoints(root, path.dirname(file))
       aliases[alias] = relative
     }
@@ -248,6 +281,7 @@ export class McpService {
     if (!relative) fail('MAP_NOT_REGISTERED', '未登记导图别名 ' + alias)
     const file = path.resolve(this.config.root, relative)
     pathRelative(this.config.root, file)
+    canonicalWithinRoot(this.config.root, file)
     rejectReparsePoints(this.config.root, path.dirname(file))
     if (fs.existsSync(file) && fs.realpathSync.native(file) !== file)
       fail('PATH_FORBIDDEN', '导图路径不能通过重定向访问')
@@ -310,7 +344,7 @@ export class McpService {
 
   private summary(resolved: ResolvedMap, document: RecordValue, text: string, hash: string, head: string) {
     const meta = ((document.root as RecordValue)?.data as RecordValue)?.mmMeta
-    const values = rows(document).map(row => ({ uid: row.uid, title: label(row.node), path: row.path }))
+    const values = mcpRows(document).map(row => ({ uid: row.uid, title: label(row.node), path: row.path }))
     return {
       alias: resolved.alias,
       file: resolved.relative,
@@ -352,6 +386,7 @@ export class McpService {
       } else if (op === 'add_child') {
         const parentUid = stringValue(raw.parentUid, 'parentUid')
         const row = nodeAt(doc, parentUid)
+        if (row.generalization) fail('OPERATION_FORBIDDEN', '概要节点不能添加子节点')
         const text = stringValue(raw.text, 'text')
         const child = { data: childData(text, optionalString(raw.note, 'note')), children: [] as RecordValue[] }
         ;(row.node.children ??= []).push(child)
@@ -359,8 +394,9 @@ export class McpService {
       } else if (op === 'move') {
         const uid = stringValue(raw.uid, 'uid')
         const parentUid = stringValue(raw.parentUid, 'parentUid')
-        nodeAt(doc, uid)
-        nodeAt(doc, parentUid)
+        const source = nodeAt(doc, uid)
+        const destination = nodeAt(doc, parentUid)
+        if (source.generalization || destination.generalization) fail('OPERATION_FORBIDDEN', '概要节点不能移动')
         moveNode(doc, uid, parentUid)
         touched.push(uid, parentUid)
       } else if (op === 'reroute') {
@@ -427,7 +463,7 @@ export class McpService {
     const resolved = this.resolve(input)
     const current = this.read(resolved)
     const query = stringValue(input.text, 'text').toLocaleLowerCase()
-    const values = rows(current.document).filter(row => {
+    const values = mcpRows(current.document).filter(row => {
       const data = row.node.data as RecordValue
       return row.uid.toLocaleLowerCase() === query || label(row.node).toLocaleLowerCase().includes(query) || textOf(data.note ?? data.notes).toLocaleLowerCase().includes(query)
     }).map(row => ({ uid: row.uid, title: label(row.node), path: row.path, mapId: mapId(current.document) }))

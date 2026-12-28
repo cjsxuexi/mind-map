@@ -1,3 +1,5 @@
+import { projectTree } from './projection.ts'
+
 // The full SMM is authoritative. Render a safe, disposable copy, never a subtree as a file.
 export const fresh = () => crypto.randomUUID()
 export const roots = doc => [doc.root, ...(doc.root.data.freeNodeTrees || [])]
@@ -165,35 +167,13 @@ export function connections(doc) {
 }
 export function project(doc, focus, collapsed) {
   const source = focus ? indexMap(doc).get(focus).node : doc.root
-  function show(node) {
-    const d = node.data
-    const data = {
-      uid: d.uid,
-      text: label(node),
-      expand: !collapsed.has(d.uid)
-    }
-    if (d.incoming?.label && data.text.length > 8)
-      data.text = data.text.replace(' · ', '\n')
-    for (const key of ['fillColor', 'borderColor', 'lineColor', 'color']) {
-      if (/^#[a-f0-9]{3,8}$/i.test(d[key])) data[key] = d[key]
-    }
-    if (d.dir === 'left' || d.dir === 'right') data.dir = d.dir
-    if (d.fontWeight === 'bold') data.fontWeight = d.fontWeight
-    const url = imageUrl(doc, d)
-    if (url) {
-      data.image = url
-      const { width, height } = d.imageSize || {}
-      data.imageSize = {
-        width: Number(width) || 120,
-        height: Number(height) || 80
-      }
-    }
-    return { data, children: (node.children || []).map(show) }
-  }
-  const root = show(source)
-  if (!focus && doc.root.data.freeNodeTrees)
-    root.data.freeNodeTrees = doc.root.data.freeNodeTrees.map(show)
-  return root
+  return projectTree(
+    source,
+    focus ? undefined : doc.root.data.freeNodeTrees,
+    collapsed,
+    label,
+    data => imageUrl(doc, data)
+  )
 }
 export class FileSession {
   constructor(handle, base) {

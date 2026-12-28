@@ -1,5 +1,6 @@
 import MindMap from '../../simple-mind-map/index.js'
 import { graph } from './graph.ts'
+import { arrangeForest } from './forest.ts'
 import { readView, configureView, memberHeading } from './view.ts'
 import { icons } from './icons.js'
 import { showWiki } from './wiki-panel.ts'
@@ -752,6 +753,7 @@ function draw(previous = null) {
   let first = true
   engine.on('node_tree_render_end', () => {
     if (serial !== version) return
+    arrangeForest(engine.renderer.getAllRenderRoot(), engine.opt.openPerformance)
     if (first) {
       first = false
       if (previous) engine.view.setTransformData(previous)

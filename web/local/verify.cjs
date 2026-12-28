@@ -150,6 +150,13 @@ const thousand = () => {
     }
     await checkLayout()
     await shot('full')
+    const editableWire = $('.wire-hit[data-from="system-gw"][data-to="system-dev"]').first()
+    await editableWire.dispatchEvent('click')
+    await $('#dialog[open]').waitFor()
+    assert.equal(await $('#caption').innerText(), '编辑关系')
+    assert.ok((await $('#label').inputValue()).length > 0)
+    await click('#cancel')
+    await graphOnly()
     const invalid = structuredClone(system)
     invalid.root.data.mmMeta.edges[0].to = 'absent'
     await open(invalid)
@@ -665,6 +672,11 @@ const thousand = () => {
     console.log(
       'Markdown links open whole diagrams, one or multiple nodes; stale targets refused'
     )
+    await page.goto(base + '/editor/#/')
+    await node('system-gw').waitFor()
+    assert.equal(await $('.topology').count(), 1)
+    assert.equal(await $('#views,#asGraph,#asTree,.smm-node').count(), 0)
+    console.log('Workbench editor loaded with the same graph view')
     for (const [file, text] of [
       ['01-system.smm', 'port-device'],
       ['02-route.smm', '切回来源图']
@@ -672,7 +684,7 @@ const thousand = () => {
       await page.goto('about:blank')
       await page.goto(
         base +
-          '/editor/#/?fileURL=' +
+          '/editor-classic/#/?fileURL=' +
           encodeURIComponent(base + '/maps/' + file)
       )
       await page.waitForTimeout(950)
@@ -681,7 +693,7 @@ const thousand = () => {
         text,
         { timeout: 4000 }
       )
-      console.log('Original editor loaded ' + file)
+      console.log('Classic editor loaded ' + file)
     }
     assert.deepEqual(errors, [])
     console.log('Browser verification passed; no external requests')

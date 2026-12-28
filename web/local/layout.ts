@@ -12,6 +12,7 @@ export type NodeIndex = ReadonlyMap<
   }
 >
 export interface Edge {
+  edgeId?: string
   from: string
   to: string
   kind?: '-->' | '-.->' | '<-->'

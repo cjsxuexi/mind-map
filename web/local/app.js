@@ -1,6 +1,18 @@
 import MindMap from '../../simple-mind-map/index.js'
+import { flowchart } from './flowchart.ts'
 import { graph } from './graph.ts'
+import { arrangeForest } from './forest.ts'
 import { readView, configureView, memberHeading } from './view.ts'
+import {
+  edgePath,
+  flowShape,
+  incoming,
+  nodePath,
+  outgoing,
+  removeFlowEdge,
+  setFlowShape,
+  updateFlowEdge
+} from './flow.ts'
 import { icons } from './icons.js'
 import { showWiki } from './wiki-panel.ts'
 import { saveWikiSnapshot, showWikiImpact } from './wiki-impact-panel.ts'
@@ -52,6 +64,18 @@ import {
   pack,
   FileSession
 } from './model.mjs'
+import {
+  answerRecord,
+  createRecord,
+  dueRecords,
+  exportCsv,
+  importCsv,
+  loadRecords,
+  mergeRecords,
+  starterTemplate,
+  saveRecords,
+  upsertRecord
+} from './recall.ts'
 const $ = id => document.getElementById(id)
 const el = (tag, text, cls) => {
   const e = document.createElement(tag)
@@ -91,9 +115,9 @@ async function wikiIndex() {
     body = await response.json()
   } catch {}
   if (response.ok) return body
-  const message = typeof body.error === 'string' ? body.error : ''
-  if (message.includes('未配置本机 Wiki')) return null
-  return { chapters: [], problems: [message || '无法读取 Wiki 标题索引'] }
+  // An unavailable index cannot establish that a reference is unauthorized.
+  // Returning an empty index here caused every Wiki reference to become WIKI003.
+  return null
 }
 async function inspectMap(input) {
   let index = null
@@ -155,6 +179,7 @@ window.matchMedia('(max-width: 760px)').addEventListener('change', e => {
 const draftKey = 'map-local-draft-v1'
 let targets = new Set()
 let graphMode,
+  flowMode,
   doc,
   idx,
   edges,
@@ -174,7 +199,12 @@ let saving = false,
   cacheError = false,
   version = 0,
   sidebarTab = 'overview',
-  diffHighlight = null
+  diffHighlight = null,
+  recallRecords = [],
+  studyActive = false,
+  studyReveal = 0,
+  studySnapshot = null,
+  studyTarget = ''
 function dirty() {
   return saved !== doc
 }
@@ -228,6 +258,189 @@ function remember() {
   }
   status()
 }
+function recallMapId() {
+  return doc ? meta(doc).mapId : ''
+}
+function loadRecallRecords() {
+  try {
+    recallRecords = loadRecords(window.localStorage)
+  } catch {
+    recallRecords = []
+    toast('复习记录不可用，仍可浏览导图')
+  }
+  renderRecall()
+}
+function persistRecall() {
+  try {
+    saveRecords(window.localStorage, recallRecords)
+  } catch {
+    toast('复习记录保存失败')
+  }
+  renderRecall()
+}
+function recallRows() {
+  const mapId = recallMapId()
+  return recallRecords
+    .filter(record => record.mapId === mapId)
+    .sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt))
+}
+function renderRecall() {
+  const list = $('recallQueue')
+  if (!list || !doc) return
+  list.replaceChildren()
+  const rows = recallRows()
+  const due = dueRecords(rows, recallMapId())
+  list.append(el('p', rows.length
+    ? `当前图有 ${rows.length} 个复习项，其中 ${due.length} 个到期。`
+    : '还没有复习项。先选中一个节点并标记为题目或文章。'))
+  for (const record of rows) {
+    const stale = !idx.has(record.uid)
+    const row = el('div', null, 'recall-row' + (stale ? ' stale' : ''))
+    const action = button(
+      stale ? '来源已失效 · ' + record.uid : label(idx.get(record.uid).node),
+      () => {
+        if (stale) return toast('来源已失效，不会按同名节点自动绑定')
+        pick(record.uid, true)
+      }
+    )
+    row.append(
+      action,
+      el('small', `${record.kind === 'question' ? '题目' : '文章'} · 到期 ${record.dueAt.slice(0, 10)} · 错因 ${record.mistakes.length} 条`)
+    )
+    list.append(row)
+  }
+  renderStudy()
+}
+function currentRecall() {
+  return recallRecords.find(
+    record => record.mapId === recallMapId() && record.uid === studyTarget
+  )
+}
+function renderStudy() {
+  const pane = $('studyPane')
+  if (!pane) return
+  pane.hidden = !studyActive
+  if (!studyActive) return
+  const record = currentRecall()
+  const node = idx.get(studyTarget)?.node
+  $('studyState').textContent =
+    `${record?.kind === 'article' ? '文章复习' : '题目自测'} · ${node ? label(node) : studyTarget} · ` +
+    (studyReveal === 0 ? '只看题面，先自行复述' : studyReveal === 1 ? '提示已揭晓，再回忆答案' : '答案已揭晓，可记录结果')
+  $('studyReveal').textContent = studyReveal === 0 ? '揭晓提示' : '揭晓答案'
+  $('studyReveal').disabled = studyReveal >= 2
+  $('studyCorrect').disabled = studyReveal < 2
+}
+function startStudy(record) {
+  if (!doc || graphMode || flowMode) return toast('自测请在普通导图视图中进行')
+  if (!record || !idx.has(record.uid)) return toast('复习项来源已失效，请检查队列')
+  studySnapshot = snapshot()
+  studyTarget = record.uid
+  studyActive = true
+  studyReveal = 0
+  selected = record.uid
+  collapsed = new Set(studySnapshot.collapsed)
+  const node = idx.get(record.uid).node
+  for (const child of node.children || []) collapsed.add(child.data.uid)
+  document.body.classList.add('study-active')
+  setSidebarTab('recall')
+  draw(studySnapshot.view)
+  showInfo()
+  renderStudy()
+  status()
+}
+function stopStudy() {
+  if (!studyActive) return
+  const snapshot = studySnapshot
+  studyActive = false
+  studyReveal = 0
+  studySnapshot = null
+  studyTarget = ''
+  document.body.classList.remove('study-active')
+  if (snapshot) {
+    focus = snapshot.focus
+    selected = idx.has(snapshot.selected) ? snapshot.selected : doc.root.data.uid
+    collapsed = snapshot.collapsed
+    draw(snapshot.view)
+  }
+  setSidebarTab('overview')
+  showInfo()
+  status()
+  renderStudy()
+  renderRecall()
+}
+function revealStudy() {
+  if (!studyActive) return
+  const node = idx.get(studyTarget)?.node
+  if (!node) return stopStudy()
+  studyReveal += 1
+  if (studyReveal === 1 && node.children?.[0]) collapsed.delete(node.children[0].data.uid)
+  if (studyReveal >= 2) for (const child of node.children || []) collapsed.delete(child.data.uid)
+  draw()
+  showInfo()
+  renderStudy()
+}
+function answerStudy(answer) {
+  const record = currentRecall()
+  if (!record || studyReveal < 2) return toast('请先揭晓答案')
+  const apply = mistake => {
+    recallRecords = upsertRecord(recallRecords, answerRecord(record, answer, new Date(), mistake))
+    persistRecall()
+    stopStudy()
+  }
+  if (answer === 'missed') {
+    dialog('记录错因', [['memo', '这次漏掉的条件或错因', '']], apply)
+    return
+  }
+  apply('')
+}
+function addRecall(kind) {
+  if (!doc || !selected || studyActive) return
+  const existing = recallRecords.find(record => record.mapId === recallMapId() && record.uid === selected)
+  recallRecords = upsertRecord(
+    recallRecords,
+    existing ? { ...existing, kind } : createRecord(recallMapId(), selected, kind)
+  )
+  persistRecall()
+  toast(existing ? '该节点已在复习清单中' : '已加入复习清单')
+}
+function addRecallTemplate() {
+  if (!doc || !selected || studyActive) return
+  const record = recallRecords.find(item => item.mapId === recallMapId() && item.uid === selected)
+  const kind = record?.kind || 'question'
+  const parent = idx.get(selected)?.node
+  if (!parent) return
+  commit(next => {
+    const target = indexMap(next).get(selected).node
+    const children = target.children || (target.children = [])
+    for (const text of starterTemplate(kind)) children.push({ data: { text, uid: fresh() }, children: [] })
+  })
+  toast(`已生成${kind === 'question' ? '题目' : '文章'}起步结构`)
+}
+function startRecall() {
+  const record = dueRecords(recallRows(), recallMapId()).find(item => idx.has(item.uid))
+  if (!record) return toast(recallRows().length ? '到期项的来源已失效' : '当前图没有到期复习项')
+  startStudy(record)
+}
+function exportRecall() {
+  const csv = exportCsv(recallRecords)
+  const link = el('a')
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  link.download = 'mind-map-recall.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000)
+  toast('已请求下载复习 CSV')
+}
+async function importRecall(file) {
+  if (!file) return
+  try {
+    const incoming = importCsv(await file.text())
+    recallRecords = mergeRecords(recallRecords, incoming)
+    persistRecall()
+    toast(`已导入 ${incoming.length} 条复习记录`)
+  } catch (error) {
+    toast('导入失败 · ' + error.message)
+  }
+}
 function openDoc(
   item,
   name,
@@ -236,6 +449,11 @@ function openDoc(
   edited = false,
   link = null
 ) {
+  studyActive = false
+  studyReveal = 0
+  studySnapshot = null
+  studyTarget = ''
+  document.body.classList.remove('study-active')
   const view = readView(item.doc)
   const ancestors =
     link && resolveTargets(link, meta(item.doc).mapId, view.idx, view.graph)
@@ -243,9 +461,10 @@ function openDoc(
   if (!link) clearLink(sample)
   doc = item.doc
   graphMode = view.graph
+  flowMode = view.flow
   idx = view.idx
   edges = view.edges
-  configureView(graphMode)
+  configureView(graphMode, flowMode)
   document.title = (meta(doc).title || label(doc.root)) + ' · 图迹'
   targets = new Set(link?.ids)
   selected = link?.ids[0] ?? doc.root.data.uid
@@ -279,9 +498,10 @@ function openDoc(
   $('hits').hidden = true
   clearDiffChanges()
   openDiffPanel(doc, filename, { onReport: showDiffChanges })
-  setSidebarTab('overview')
   draw()
+  setSidebarTab('overview')
   showInfo()
+  loadRecallRecords()
   status()
 }
 function exitTargets() {
@@ -337,6 +557,7 @@ function refresh() {
   }
   draw()
   showInfo()
+  renderRecall()
   remember()
 }
 function paintDiffHighlight() {
@@ -366,7 +587,7 @@ function paintDiffHighlight() {
 function paint() {
   if (targets.size) updateTargets($('linkTargets'), selected)
   if (graphMode) {
-    const activeSelection = sidebarTab === 'diff' ? '' : selected
+    const activeSelection = sidebarTab === 'diff' || sidebarTab === 'recall' ? '' : selected
     $('stats').textContent = engine.highlight(activeSelection, targets)
     for (const b of $('legend').children)
       b.classList.toggle('active', b.dataset.group === selected)
@@ -382,6 +603,12 @@ function paint() {
     paintDiffHighlight()
     return
   }
+  if (flowMode) {
+    $('stats').textContent = engine.highlight(sidebarTab === 'overview' ? selected : '', targets)
+    paintDiffHighlight()
+    $('scale').textContent = Math.round(engine.view.scale * 100) + '%'
+    return
+  }
   let count = 0
   function mark(n) {
     if (!n) return
@@ -391,7 +618,7 @@ function paint() {
       group.dataset.uid = n.uid
       group.classList.toggle(
         'chosen',
-        sidebarTab !== 'diff' && selected === n.uid
+        sidebarTab !== 'diff' && sidebarTab !== 'recall' && selected === n.uid
       )
       group.classList.toggle('wiki-target', targets.has(n.uid))
     }
@@ -411,24 +638,64 @@ function draw(previous = null) {
   $('legend').replaceChildren()
   if (graphMode) {
     const root = doc.root.data.uid
+    const graphLayout = doc.root.data.mmMeta?.graphLayout
     engine = graph({
       canvas: $('canvas'),
       idx,
       edges,
       root,
+      positions: Array.isArray(graphLayout?.nodes) ? graphLayout.nodes : [],
       choose: id => {
-        if (sidebarTab === 'diff') {
+        if (sidebarTab === 'diff' || sidebarTab === 'recall') {
           selected = id
           paint()
         } else pick(id, id !== root)
       },
       edit: id => {
-        if (sidebarTab === 'diff') selected = id
+        if (sidebarTab === 'diff' || sidebarTab === 'recall') selected = id
         else pick(id, true)
-        editNode()
+        if (sidebarTab !== 'recall' && !studyActive) editNode()
+      },
+      edgeSelected: edge => {
+        if (sidebarTab === 'diff' || sidebarTab === 'recall' || studyActive) return
+        if (!idx.has(edge.from)) return
+        selected = edge.from
+        showInfo(true)
+        editEdge(edge)
       },
       scaleChanged: s => {
         $('scale').textContent = Math.round(s * 100) + '%'
+      },
+      positionsChanged: positions => {
+        commit(next => {
+          const data = next.root.data
+          const meta = (data.mmMeta ||= {})
+          const current =
+            meta.graphLayout &&
+            typeof meta.graphLayout === 'object' &&
+            !Array.isArray(meta.graphLayout)
+              ? meta.graphLayout
+              : { version: 1, nodes: [], edges: [] }
+          const nodes = Array.isArray(current.nodes) ? current.nodes : []
+          const byUid = new Map(
+            nodes
+              .filter(node => node && typeof node.uid === 'string')
+              .map(node => [node.uid, node])
+          )
+          positions.forEach(position => {
+            const previous = byUid.get(position.uid)
+            byUid.set(position.uid, {
+              ...(previous || {}),
+              uid: position.uid,
+              x: position.x,
+              y: position.y
+            })
+          })
+          current.version = 1
+          current.nodes = [...byUid.values()]
+          data.mmMeta = meta
+          meta.graphLayout = current
+        })
       }
     })
     for (const [id] of engine.groups) {
@@ -442,6 +709,24 @@ function draw(previous = null) {
     const hint = el('span')
     hint.id = 'graphHint'
     $('legend').append(hint)
+    paint()
+    return
+  }
+  if (flowMode) {
+    engine = flowchart({
+      canvas: $('canvas'),
+      idx,
+      edges,
+      root: doc.root.data.uid,
+      choose: id => pick(id, true),
+      edit: id => {
+        pick(id, true)
+        editNode()
+      },
+      scaleChanged: s => {
+        $('scale').textContent = Math.round(s * 100) + '%'
+      }
+    })
     paint()
     return
   }
@@ -505,6 +790,7 @@ function draw(previous = null) {
   let first = true
   engine.on('node_tree_render_end', () => {
     if (serial !== version) return
+    arrangeForest(engine.renderer.getAllRenderRoot(), engine.opt.openPerformance)
     if (first) {
       first = false
       if (previous) engine.view.setTransformData(previous)
@@ -516,12 +802,15 @@ function draw(previous = null) {
     if (e.detail === 2) {
       if (e.target.closest('image')) preview()
       else {
-        if (sidebarTab === 'diff') selected = n.uid
-        editNode()
+        if (sidebarTab === 'diff' || sidebarTab === 'recall') {
+          selected = n.uid
+          paint()
+        }
+        if (sidebarTab !== 'recall' && !studyActive) editNode()
       }
       return
     }
-    if (sidebarTab === 'diff') {
+    if (sidebarTab === 'diff' || sidebarTab === 'recall') {
       selected = n.uid
       paint()
     } else pick(n.uid, true)
@@ -538,7 +827,7 @@ function draw(previous = null) {
     preview()
   })
   engine.on('node_mousedown', (n, e) => {
-    if (e.button !== 0 || !idx.get(n.uid)?.parent || focus) return
+    if (e.button !== 0 || !idx.get(n.uid)?.parent || focus || studyActive) return
     e.stopPropagation()
     let dest
     function hover(evt) {
@@ -589,7 +878,7 @@ function pick(id, open = false, keepChanges = false) {
 function navigate(id) {
   let row = idx.get(id)
   if (!row) return toast('未找到该节点')
-  if (graphMode) {
+  if (graphMode || flowMode) {
     pick(id, true)
     engine.reveal(id)
     return
@@ -688,13 +977,35 @@ on('compile', async () => {
   await save()
 })
 on('overviewTab', () => {
+  if (studyActive) return stopStudy()
   diffHighlight = null
   setSidebarTab('overview')
   showInfo(true)
 })
 on('diffTab', () => {
+  if (studyActive) return toast('请先退出自测')
   if (!doc) return toast('请先打开一份导图')
   setSidebarTab('diff')
+})
+on('recallTab', () => {
+  if (!doc) return toast('请先打开一份导图')
+  setSidebarTab('recall')
+  renderRecall()
+})
+on('recallQuestion', () => addRecall('question'))
+on('recallArticle', () => addRecall('article'))
+on('recallTemplate', addRecallTemplate)
+on('recallStart', startRecall)
+on('studyReveal', revealStudy)
+on('studyMissed', () => answerStudy('missed'))
+on('studyCorrect', () => answerStudy('correct'))
+on('studyStop', stopStudy)
+on('recallExport', exportRecall)
+on('recallImport', () => $('recallCsv').click())
+$('recallCsv').onchange = safe(e => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  return importRecall(file)
 })
 on('diff-ref-compare', () => compareDiffRef())
 on('diff-ref-preset', () => selectDiffPreset())
@@ -705,6 +1016,10 @@ new ResizeObserver(() => {
   }
 }).observe($('canvas'))
 function hits() {
+  if (studyActive) {
+    $('hits').hidden = true
+    return
+  }
   const q = $('search')
       .value.trim()
       .toLowerCase(),
@@ -748,12 +1063,17 @@ function showDetailsPane() {
 function setSidebarTab(tab) {
   sidebarTab = tab
   const overview = tab === 'overview'
+  const diff = tab === 'diff'
+  const recall = tab === 'recall'
   $('info').hidden = !overview
-  $('diffPane').hidden = overview
+  $('diffPane').hidden = !diff
+  $('recallPane').hidden = !recall
   $('overviewTab').setAttribute('aria-selected', String(overview))
-  $('diffTab').setAttribute('aria-selected', String(!overview))
+  $('diffTab').setAttribute('aria-selected', String(diff))
+  $('recallTab').setAttribute('aria-selected', String(recall))
   $('overviewTab').classList.toggle('active', overview)
-  $('diffTab').classList.toggle('active', !overview)
+  $('diffTab').classList.toggle('active', diff)
+  $('recallTab').classList.toggle('active', recall)
   if (engine && (!graphMode || typeof engine.highlight === 'function')) paint()
 }
 function chip(id) {
@@ -769,42 +1089,233 @@ function chip(id) {
   }
   return b
 }
-function relation(e, id) {
+function relation(e, id, edgeIndex, editable = false) {
   const div = el('div', null, 'rel'),
-    out = e.from === id
-  const mark = e.kind === '<-->' ? '↔' : e.kind === '-.->' ? '⇢' : '→'
+    out = e.from === id,
+    target = out ? e.to : e.from,
+    mark = e.kind === '<-->' ? '↔' : e.kind === '-.->' ? '⇢' : '→'
   if (id) {
     div.title = mark === '↔' ? '双向' : out ? '从当前节点发出' : '指向当前节点'
-    div.append(
+    const body = el('div', null, 'rel-body')
+    body.append(
       el(
         'span',
         (out ? mark : mark === '↔' ? '↔' : mark === '⇢' ? '⇠' : '←') +
           ' ' +
           (e.label || '')
       ),
-      chip(out ? e.to : e.from)
+      chip(target),
+      el('small', '路径：' + nodePath(idx, target), 'rel-path')
     )
+    div.append(body)
+    if (editable && edgeIndex !== undefined) {
+      const actions = el('span', null, 'rel-actions')
+      actions.append(
+        button('编辑', () => editFlowEdge(edgeIndex)),
+        button('删除', () => deleteFlowEdge(edgeIndex))
+      )
+      div.append(actions)
+    }
   } else {
     div.append(chip(e.from), el('span', mark), chip(e.to))
     if (e.label) div.append(el('small', e.label))
   }
+  if (graphMode && !focus && e.edgeId) {
+    const actions = el('span', null, 'rel-actions')
+    actions.append(
+      button('编辑', () => editEdge(e)),
+      button('删除', () => {
+        if (!confirm('删除这条关系？')) return
+        commit(next => {
+          next.root.data.mmMeta.edges = next.root.data.mmMeta.edges.filter(
+            item => item.edgeId !== e.edgeId
+          )
+        })
+      })
+    )
+    div.append(actions)
+  }
   return div
 }
+function flowNodeOptions() {
+  return [...idx.values()]
+    .filter(r => !['overview', 'group'].includes(r.node.data.role || ''))
+    .map(r => [r.path.join(' / ') + ' · ' + r.uid, r.uid])
+}
+
+function edgeDialog(index = -1) {
+  const old = index >= 0 ? edges[index] : null
+  const options = flowNodeOptions()
+  const first = options.find(([, uid]) => uid !== selected)?.[1]
+  if (!first) return toast('没有可连接的节点')
+  dialog(
+    old ? '编辑流程关系' : '添加流程关系',
+    [
+      ['from', '起点', options],
+      ['to', '终点', options],
+      [
+        'kind',
+        '方向',
+        [
+          ['单向 →', '-->'],
+          ['虚线 ⇢', '-.->'],
+          ['双向 ↔', '<-->']
+        ]
+      ],
+      ['label', '条件或说明', old?.label || '']
+    ],
+    (from, to, kind, text) => {
+      const next = { from, to, kind, label: text.trim() }
+      if (old && (old.from !== from || old.to !== to)) {
+        const before = edgePath(idx, old)
+        const after = edgePath(idx, next)
+        if (
+          !confirm(
+            '即将改道这条关系。\n\n原路径：' +
+              before +
+              '\n新路径：' +
+              after +
+              '\n\n只会修改当前关系，其他同端点条件保持不变。继续？'
+          )
+        )
+          return
+      }
+      commit(nextDoc => { updateFlowEdge(nextDoc, index, next) })
+    }
+  )
+  $('from').value = old?.from || selected
+  $('to').value = old?.to || first
+  $('kind').value = old?.kind || '-->'
+}
+
+function editFlowEdge(index) {
+  if (!flowMode) return
+  edgeDialog(index)
+}
+
+function deleteFlowEdge(index) {
+  const edge = edges[index]
+  if (!edge) return toast('关系已不存在，请重新打开详情')
+  if (
+    !confirm(
+      '即将删除这条关系。\n\n路径：' +
+        edgePath(idx, edge) +
+        '\n条件：' +
+        (edge.label || '无') +
+        '\n\n删除前会保留其他并行关系。继续？'
+    )
+  )
+    return
+  commit(nextDoc => { removeFlowEdge(nextDoc, index) })
+}
+
+function flowControls() {
+  const box = $('flowControls')
+  box.replaceChildren()
+  if (!flowMode) return
+  const panel = el('div', null, 'flow-controls')
+  panel.append(el('h3', '流程节点'))
+  const labelEl = el('label', '判断框样式')
+  const select = el('select')
+  for (const [name, value] of [
+    ['标准菱形', 'diamond'],
+    ['紧凑菱形', 'compact-diamond'],
+    ['圆角矩形', 'rounded-rectangle']
+  ])
+    select.add(new Option(name, value))
+  select.value = flowShape(idx.get(selected).node.data)
+  select.onchange = safe(() =>
+    commit(nextDoc => {
+      setFlowShape(indexMap(nextDoc).get(selected).node.data, select.value)
+    })
+  )
+  labelEl.append(select)
+  panel.append(labelEl)
+  panel.append(button('添加条件关系', () => edgeDialog(), 'branch'))
+  box.append(panel)
+}
+
+function editEdge(edge) {
+  if (focus) return toast('聚焦时仅供阅读，请先返回')
+  dialog(
+    '编辑关系',
+    [
+      ['label', '关系标签', edge.label || ''],
+      [
+        'kind',
+        '方向',
+        [
+          ['单向', '-->'],
+          ['双向', '<-->'],
+          ['虚线', '-.->']
+        ]
+      ]
+    ],
+    (labelText, kind) => {
+      commit(next => {
+        const item = next.root.data.mmMeta.edges.find(
+          candidate => candidate.edgeId === edge.edgeId
+        )
+        if (!item) return
+        item.label = labelText
+        item.kind = kind
+      })
+    }
+  )
+}
+function addEdge() {
+  if (focus) return toast('聚焦时仅供阅读，请先返回')
+  const options = [...idx.values()]
+    .filter(row => row.uid !== selected)
+    .map(row => [row.path.join(' / '), row.uid])
+  if (!options.length) return toast('没有可连接的节点')
+  dialog(
+    '新增关系',
+    [
+      ['target', '目标节点', options],
+      ['label', '关系标签', ''],
+      [
+        'kind',
+        '方向',
+        [
+          ['单向', '-->'],
+          ['双向', '<-->'],
+          ['虚线', '-.->']
+        ]
+      ]
+    ],
+    (target, labelText, kind) => {
+      if (!target || target === selected) return
+      commit(next => {
+        next.root.data.mmMeta.edges.push({
+          edgeId: fresh(),
+          from: selected,
+          to: target,
+          label: labelText,
+          kind
+        })
+      })
+    }
+  )
+}
 function showInfo(keepChanges = false) {
-  if (!keepChanges) showDetailsPane()
+  if (!keepChanges && !studyActive) showDetailsPane()
   const { node, path, parent } = idx.get(selected),
     d = node.data
+  flowControls()
+  const masked = studyActive && selected === studyTarget && studyReveal < 2
   $('crumb').textContent = path.slice(0, -1).join('  /  ') || '全图概览'
   $('title').textContent = label(node)
   $('uid').textContent = selected
-  $('note').textContent = d.note || '暂无备注'
-  showWiki($('refs'), d.wikiRefs, !!focus, toast, refs => {
+  $('note').textContent = masked ? '（自测中，揭晓答案后查看）' : d.note || '暂无备注'
+  if (masked) $('refs').replaceChildren()
+  else showWiki($('refs'), d.wikiRefs, !!focus, toast, refs => {
     if (focus || idx.get(selected)?.node.data !== d) return
     commit(next => {
       indexMap(next).get(selected).node.data.wikiRefs = refs
     })
   })
-  const url = imageUrl(doc, d)
+  const url = masked ? '' : imageUrl(doc, d)
   $('thumb').hidden = !url
   $('remove').hidden = !d.image
   if (url) $('thumb').src = url
@@ -815,32 +1326,52 @@ function showInfo(keepChanges = false) {
     ? '无法读取，选择本地图'
     : '添加图片'
   $('photo').title = '也可以按 Ctrl+V 粘贴截图'
-  $('duplicate').disabled = $('move').disabled = !parent || !!focus
+  $('duplicate').disabled = $('move').disabled = !parent || !!focus || studyActive
   $('edit').disabled = $('add').disabled = $('photo').disabled = $(
     'remove'
-  ).disabled = !!focus
+  ).disabled = !!focus || studyActive
   const list = $('relations')
   list.replaceChildren()
-  const adjacent = edges.filter(e => e.from === selected || e.to === selected)
-  if (adjacent.length) {
+  const incomingEdges = edges
+    .map((edge, index) => ({ edge, index }))
+    .filter(({ edge }) => incoming(edge, selected))
+  const outgoingEdges = edges
+    .map((edge, index) => ({ edge, index }))
+    .filter(({ edge }) => outgoing(edge, selected))
+  if (incomingEdges.length || outgoingEdges.length) {
     const chain = button('查看链路图', () => network(selected), 'branch')
-    if (graphMode && engine.nodes.has(selected)) {
+    if ((graphMode || flowMode) && engine.nodes.has(selected)) {
       const title = el('div', null, 'rel-title')
       title.append(
         el(
           'h3',
-          '相邻节点 · ' +
-            engine.nodes.get(selected).neighbors.size +
+          (graphMode
+            ? '相邻节点 · ' + engine.nodes.get(selected).neighbors.size
+            : '入边 · ' + incomingEdges.length + '　出边 · ' + outgoingEdges.length) +
             '　关系 · ' +
-            adjacent.length
+            (new Set([...incomingEdges, ...outgoingEdges].map(x => x.index)).size)
         ),
         chain
       )
+      if (graphMode) title.append(button('新增关系', addEdge, 'plus'))
       list.append(title)
-    } else list.append(el('h3', '上下游 · ' + adjacent.length), chain)
-    adjacent.forEach(e => list.append(relation(e, selected)))
+    } else list.append(el('h3', '上下游 · ' + (incomingEdges.length + outgoingEdges.length)), chain)
+    if (incomingEdges.length) {
+      list.append(el('h3', '入边 · ' + incomingEdges.length))
+      incomingEdges.forEach(({ edge, index }) =>
+        list.append(relation(edge, selected, index, flowMode))
+      )
+    }
+    if (outgoingEdges.length) {
+      list.append(el('h3', '出边 · ' + outgoingEdges.length))
+      outgoingEdges.forEach(({ edge, index }) =>
+        list.append(relation(edge, selected, index, flowMode))
+      )
+    }
   } else if (graphMode && engine.nodes.has(selected)) {
-    list.append(el('h3', '原图未标注关联关系'))
+    const title = el('div', null, 'rel-title')
+    title.append(el('h3', '原图未标注关联关系'), button('新增关系', addEdge, 'plus'))
+    list.append(title)
   } else if (node.children?.length) {
     list.append(
       el('h3', memberHeading(node, graphMode) + ' · ' + node.children.length)
@@ -906,7 +1437,7 @@ function focusDiffChange(change, anchorUid) {
       : null
   }
   if (anchorUid && idx.has(anchorUid)) {
-    if (graphMode) engine?.reveal?.(anchorUid)
+    if (graphMode || flowMode) engine?.reveal?.(anchorUid)
     else {
       const node = engine?.renderer?.findNodeByUid(anchorUid)
       if (node && engine.view.scale < 0.78) {
@@ -958,17 +1489,18 @@ function dialog(title, fields, apply) {
   for (const [id, caption, value] of fields) {
     const tag = Array.isArray(value)
       ? 'select'
-      : id === 'memo'
+      : ['memo', 'label'].includes(id)
       ? 'textarea'
       : 'input'
     const control = el(tag)
     control.id = id
     const l = el('label', caption)
     l.htmlFor = id
-    if (tag === 'select')
+    if (tag === 'select') {
       for (const [name, id] of value) control.add(new Option(name, id))
-    else control.value = value
-    if (id !== 'memo') control.required = true
+      control.value = value[0]?.[1] || ''
+    } else control.value = value
+    if (!['memo', 'label'].includes(id)) control.required = true
     $('fields').append(l, control)
   }
   $('form').onsubmit = safe(e => {
@@ -1049,7 +1581,7 @@ on('move', () => {
 on('photo', () => $('picture').click())
 on('remove', () => commit(next => setImage(next, selected, null)))
 function preview() {
-  if ($('thumb').hidden) return
+  if (studyActive || $('thumb').hidden) return
   $('viewer').querySelector('img').src = $('thumb').src
   $('viewer').showModal()
 }
@@ -1312,6 +1844,11 @@ document.addEventListener('keydown', e => {
   if (!doc || document.querySelector('dialog[open]')) return
   const key = e.key.toLowerCase()
   if (key === 'escape') {
+    if (studyActive) {
+      e.preventDefault()
+      stopStudy()
+      return
+    }
     $('menu').hidden = true
     $('hits').hidden = true
     $('search').blur()
@@ -1346,7 +1883,15 @@ async function sample(name, link = null) {
     toast('校验失败，未打开登记的导图。请查看问题列表')
     return
   }
-  openDoc(prepare(raw), name, null, name, false, link)
+  const compiled = compileGraph(raw)
+  if (!compiled.ok) {
+    showValidation(compiled.report, true)
+    toast('编译失败，未打开登记的导图。请查看诊断列表')
+    return
+  }
+  const item = prepare(compiled.doc)
+  item.upgrade ||= compiled.upgraded
+  openDoc(item, name, null, name, false, link)
 }
 on('candidate', async () => {
   const files = (await publishedNames()).filter(
@@ -1357,7 +1902,8 @@ on('candidate', async () => {
 })
 for (const [name, caption, icon] of [
   ['01-system.smm', '系统边界', 'branch'],
-  ['02-route.smm', '查验路线', 'route']
+  ['02-route.smm', '查验路线', 'route'],
+  ['03-decision.smm', '流程判断', 'route']
 ]) {
   const b = button(caption, () => sample(name), icon)
   b.dataset.name = name

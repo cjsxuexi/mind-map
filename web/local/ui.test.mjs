@@ -16,3 +16,18 @@ test('version diff controls expose only current and last presets', () => {
   assert.doesNotMatch(html, /当前提交（current）/)
   assert.doesNotMatch(html, /上次提交（last）/)
 })
+
+test('editor entry keeps the workbench view and exposes the classic editor separately', () => {
+  assert.match(html, /<base href="\/"\/>/)
+  assert.match(html, /id="editor" href="\.\/editor\/"/)
+  assert.match(html, /id="classicEditor" href="\.\/editor-classic\/"/)
+})
+
+test('recall controls are isolated from the SMM document', () => {
+  assert.match(html, /id="recallTab"/)
+  assert.match(html, /id="recallPane"/)
+  assert.match(html, /id="recallQueue"/)
+  assert.match(html, /id="studyReveal"/)
+  assert.match(html, /id="studyStop"/)
+  assert.match(html, /复习记录只保存在当前浏览器，不写入 \.smm 文件/)
+})

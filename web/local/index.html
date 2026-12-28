@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
+<base href="/"/>
 <link rel="icon" href="data:,"/>
 <title>图迹 · 本地工作台</title>
 <link rel="stylesheet" href="./style.css"/>
@@ -44,6 +45,8 @@
         <button id="impact">检查 Wiki 更新</button>
         <button id="candidate">打开候选文件</button>
         <a id="editor" href="./editor/" target="_blank" rel="noopener"
+        >图迹编辑器 ↗</a>
+        <a id="classicEditor" href="./editor-classic/" target="_blank" rel="noopener"
         >原版 Web 编辑器 ↗</a>
     </div>
 </header>
@@ -95,6 +98,7 @@
         <div class="tabs" role="tablist" aria-label="导图视图">
             <button id="overviewTab" role="tab" aria-selected="true">全图概览</button>
             <button id="diffTab" role="tab" aria-selected="false">版本差异</button>
+            <button id="recallTab" role="tab" aria-selected="false">复习</button>
         </div>
         <div id="info">
             <div id="crumb"></div>
@@ -111,6 +115,7 @@
             </div>
             <h3>备注</h3>
             <div id="note"></div>
+            <div id="flowControls"></div>
             <div id="refs"></div>
             <div id="media">
                 <img id="thumb" hidden alt="节点配图，点击放大"/>
@@ -136,6 +141,33 @@
             <p id="diff-status" class="diff-status">当前编辑器内容与指定commitID的差异</p>
             <div id="diff-summary" class="diff-summary"></div>
             <div id="all" hidden></div>
+        </div>
+        <div id="recallPane" hidden>
+            <div class="diff-pane-head">
+                <h1>闭卷复习</h1>
+                <p>复习记录只保存在当前浏览器，不写入 .smm 文件。</p>
+            </div>
+            <div class="recall-actions">
+                <button id="recallQuestion">标记为题目</button>
+                <button id="recallArticle">标记为文章</button>
+                <button id="recallTemplate">生成起步结构</button>
+            </div>
+            <div class="recall-actions">
+                <button id="recallStart" class="primary">开始到期复习</button>
+                <button id="recallExport">导出 CSV</button>
+                <button id="recallImport">导入 CSV</button>
+            </div>
+            <input id="recallCsv" type="file" hidden accept=".csv,text/csv"/>
+            <div id="recallQueue"></div>
+            <div id="studyPane" hidden>
+                <div class="study-state" id="studyState"></div>
+                <div class="study-actions">
+                    <button id="studyReveal" class="primary">揭晓提示</button>
+                    <button id="studyMissed">答错并记录错因</button>
+                    <button id="studyCorrect">答对</button>
+                    <button id="studyStop">退出自测</button>
+                </div>
+            </div>
         </div>
     </aside>
 </main>

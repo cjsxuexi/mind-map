@@ -21,7 +21,8 @@ const routes = {
   '/app.js': '.run/app.js',
   '/style.css': 'style.css',
   '/schema.json': 'smm.schema.json',
-  '/editor/': '.run/editor.html',
+  '/editor/': 'index.html',
+  '/editor-classic/': '.run/editor.html',
   '/license': '../../LICENSE'
 }
 const types = {
@@ -52,8 +53,8 @@ const server = http.createServer((req, res) => {
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'none'; script-src 'self'" +
-        (raw === '/editor/' ? " 'unsafe-inline'" : '') +
-        "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        (raw === '/editor-classic/' ? " 'unsafe-inline'" : '') +
+        "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
     )
     if (raw === '/wiki') return serveWiki(__dirname, req, res)
     if (!['GET', 'HEAD'].includes(req.method)) return end(403)
@@ -97,8 +98,8 @@ const server = http.createServer((req, res) => {
       : null
     if (raw.startsWith('/maps/'))
       file = mapFiles(__dirname).get(raw.slice(6))
-    if (/^\/editor\/dist\/[\w./-]+$/.test(raw)) {
-      const target = path.resolve(assets, raw.slice(13))
+    if (/^\/editor(?:-classic)?\/dist\/[\w./-]+$/.test(raw)) {
+      const target = path.resolve(assets, raw.replace(/^\/editor(?:-classic)?\/dist\//, ''))
       if (target.startsWith(assets + path.sep)) file = target
     }
     if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile())

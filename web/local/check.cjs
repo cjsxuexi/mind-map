@@ -40,15 +40,15 @@ if (!fileArg) {
     let local
     try {
       local = config(dir)
-    } catch (error) {
-      return { chapters: [], problems: [error.message] }
+    } catch {
+      return null
     }
     if (!Array.isArray(local.wiki) || !local.wiki.length) return null
     try {
       const { wikiRequest } = require('./wiki-server.ts')
       return wikiRequest(local.wiki, { action: 'index' })
-    } catch (error) {
-      return { chapters: [], problems: [error.message] }
+    } catch {
+      return null
     }
   }
 

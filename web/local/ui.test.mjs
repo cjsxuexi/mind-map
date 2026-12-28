@@ -24,7 +24,7 @@ test('editor entry keeps the workbench view and exposes the classic editor separ
 })
 
 test('recall controls are isolated from the SMM document', () => {
-  assert.match(html, /id="recallTab"/)
+  assert.match(html, /id="recallTab"[^>]*hidden/)
   assert.match(html, /id="recallPane"/)
   assert.match(html, /id="recallQueue"/)
   assert.match(html, /id="studyReveal"/)

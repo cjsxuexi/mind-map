@@ -102,21 +102,23 @@ export function duplicate(doc, id) {
     edges.push(
       ...edges
         .filter(e => ids.has(e.from))
-        .map(e => ({ ...e, from: ids.get(e.from), to: ids.get(e.to) || e.to }))
+        .map(e => ({ ...e, edgeId: fresh(), from: ids.get(e.from), to: ids.get(e.to) || e.to }))
     )
   parent.children.splice(parent.children.indexOf(node) + 1, 0, copy)
   syncParent(doc, copy, parent)
   return copy.data.uid
 }
 // In the decision-tree conversion only, parentage also defines the route.
-export function syncParent(doc, node, parent) {
+export function syncParent(doc, node, parent, previousParent) {
   const m = meta(doc)
   if (m.direction !== 'TD' || m.groups !== 0 || !Array.isArray(m.edges)) return
   const to = node.data.uid,
     from = parent.data.uid
   const tag = node.data.incoming?.label || ''
   node.data.incoming = { from, label: tag }
-  const edge = m.edges.find(e => e.to === to)
+  const edge = m.edges.find(
+    e => e.to === to && (!previousParent || e.from === previousParent.data.uid)
+  )
   if (edge) edge.from = from
   else m.edges.push({ from, to, label: tag, kind: '-->' })
 }
@@ -128,7 +130,7 @@ export function moveNode(doc, id, dest) {
   parent.children.splice(parent.children.indexOf(node), 1)
   const next = idx.get(dest).node
   ;(next.children ??= []).push(node)
-  syncParent(doc, node, next)
+  syncParent(doc, node, next, parent)
 }
 export function imageUrl(doc, d) {
   const src = doc.root.data.imgMap?.[d.image] || d.image

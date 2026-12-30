@@ -2,6 +2,7 @@ import { label } from './model.mjs'
 import { topology, layout } from './layout.ts'
 import type { Edge, Link, NodeIndex, Point } from './layout.ts'
 import { svg } from './svg.ts'
+import { svgView } from './viewport.ts'
 import { edgeLabel, placeLabels, overlaps } from './edge-labels.ts'
 import type { Box } from './edge-labels.ts'
 
@@ -248,40 +249,8 @@ export function graph({
     g.ondblclick = () => edit(p.uid)
     return { p, g, text, width: text.getComputedTextLength() }
   })
-  let scale = 1,
-    x = 0,
-    y = 0,
-    width = 0,
+  let width = 0,
     height = 0
-  function transform() {
-    layer.setAttribute(
-      'transform',
-      'translate(' + x + ' ' + y + ') scale(' + scale + ')'
-    )
-    scaleChanged(scale)
-  }
-  function zoom(
-    f: number,
-    cx = canvas.clientWidth / 2,
-    cy = canvas.clientHeight / 2
-  ) {
-    const next = Math.min(6, Math.max(0.08, scale * f))
-    x = cx - ((cx - x) * next) / scale
-    y = cy - ((cy - y) * next) / scale
-    scale = next
-    transform()
-  }
-  const view = {
-    fit() {
-      if (repositioned) arrange()
-      scale = Math.min(canvas.clientWidth / width, canvas.clientHeight / height)
-      x = (canvas.clientWidth - width * scale) / 2
-      y = (canvas.clientHeight - height * scale) / 2
-      transform()
-    },
-    narrow: () => zoom(1 / 1.2),
-    enlarge: () => zoom(1.2)
-  }
   function move(moved?: Point) {
     for (const { p, g } of points)
       if (!moved || p === moved)
@@ -370,21 +339,26 @@ export function graph({
     id: number
     moved?: boolean
   } | null = null
-  frame.onwheel = e => {
-    e.preventDefault()
-    const box = frame.getBoundingClientRect()
-    zoom(
-      e.deltaY < 0 ? 1.12 : 1 / 1.12,
-      e.clientX - box.left,
-      e.clientY - box.top
-    )
-  }
+  resize()
+  const view = svgView({
+    canvas,
+    frame,
+    layer,
+    bounds: () => {
+      if (repositioned) arrange()
+      return { width, height }
+    },
+    minScale: 0.08,
+    maxScale: 6,
+    scaleChanged
+  })
   frame.onpointerdown = e => {
     if (e.button !== 0 || drag) return
     if (!(e.target instanceof Element)) return
     if (e.target.closest('.wire, .wire-hit')) return
     const target = e.target.closest<SVGGElement>('.point')
     const p = nodes.get(target?.dataset.uid ?? '')
+    const { x, y } = view.getTransformData()
     drag = {
       p,
       sx: e.clientX,
@@ -403,13 +377,11 @@ export function graph({
     drag.moved = true
     if (drag.p) {
       repositioned = true
-      drag.p.x = drag.x + dx / scale
-      drag.p.y = drag.y + dy / scale
+      drag.p.x = drag.x + dx / view.scale
+      drag.p.y = drag.y + dy / view.scale
       move(drag.p)
     } else {
-      x = drag.x + dx
-      y = drag.y + dy
-      transform()
+      view.setTransformData({ x: drag.x + dx, y: drag.y + dy })
     }
   }
   frame.onpointerup = e => {
@@ -433,8 +405,6 @@ export function graph({
     if (drag.moved && drag.p) annotate()
     drag = null
   }
-  resize()
-  view.fit()
   return {
     view,
     resize,
@@ -446,6 +416,7 @@ export function graph({
     reveal(uid: string) {
       const p = nodes.get(uid)
       if (!p) return
+      const { x, y, scale } = view.getTransformData()
       const cx = x + scale * p.x,
         cy = y + scale * p.y
       if (

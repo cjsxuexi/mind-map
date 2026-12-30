@@ -3,6 +3,7 @@ import type { Edge, NodeIndex } from './layout.ts'
 import { edgeIsBack, flowShape } from './flow.ts'
 import { edgeLabel, placeLabels } from './edge-labels.ts'
 import { svg } from './svg.ts'
+import { svgView } from './viewport.ts'
 
 interface FlowchartOptions {
   canvas: HTMLElement
@@ -263,47 +264,16 @@ export function flowchart({
     width,
     height
   )
-  let scale = 1,
-    offsetX = 0,
-    offsetY = 0
-  function transform() {
-    layer.setAttribute(
-      'transform',
-      `translate(${offsetX} ${offsetY}) scale(${scale})`
-    )
-    scaleChanged(scale)
-  }
-  function zoom(f: number, cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2) {
-    const next = Math.min(5, Math.max(0.1, scale * f))
-    offsetX = cx - ((cx - offsetX) * next) / scale
-    offsetY = cy - ((cy - offsetY) * next) / scale
-    scale = next
-    transform()
-  }
-  const view = {
-    get scale() {
-      return scale
-    },
-    fit() {
-      const cw = Math.max(1, canvas.clientWidth),
-        ch = Math.max(1, canvas.clientHeight)
-      scale = Math.min(cw / width, ch / height) * 0.94
-      offsetX = (cw - width * scale) / 2
-      offsetY = (ch - height * scale) / 2
-      transform()
-    },
-    narrow: () => zoom(1 / 1.2),
-    enlarge: () => zoom(1.2),
-    getTransformData() {
-      return { scale, x: offsetX, y: offsetY }
-    },
-    setTransformData(data: { scale?: number; x?: number; y?: number }) {
-      if (Number.isFinite(data.scale)) scale = data.scale as number
-      if (Number.isFinite(data.x)) offsetX = data.x as number
-      if (Number.isFinite(data.y)) offsetY = data.y as number
-      transform()
-    }
-  }
+  const view = svgView({
+    canvas,
+    frame,
+    layer,
+    bounds: () => ({ width, height }),
+    minScale: 0.1,
+    maxScale: 5,
+    margin: 0.94,
+    scaleChanged
+  })
   function highlight(uid: string, targets: ReadonlySet<string>) {
     const selected = uid === root ? undefined : points.get(uid)
     const near = new Set<string>()
@@ -332,14 +302,16 @@ export function flowchart({
   let pan: { id: number; sx: number; sy: number; x: number; y: number } | null = null
   frame.onpointerdown = event => {
     if (event.button !== 0 || event.target !== frame) return
-    pan = { id: event.pointerId, sx: event.clientX, sy: event.clientY, x: offsetX, y: offsetY }
+    const { x, y } = view.getTransformData()
+    pan = { id: event.pointerId, sx: event.clientX, sy: event.clientY, x, y }
     frame.setPointerCapture(event.pointerId)
   }
   frame.onpointermove = event => {
     if (!pan || pan.id !== event.pointerId) return
-    offsetX = pan.x + event.clientX - pan.sx
-    offsetY = pan.y + event.clientY - pan.sy
-    transform()
+    view.setTransformData({
+      x: pan.x + event.clientX - pan.sx,
+      y: pan.y + event.clientY - pan.sy
+    })
   }
   frame.onpointerup = event => {
     if (!pan || pan.id !== event.pointerId) return
@@ -348,21 +320,11 @@ export function flowchart({
   frame.onpointercancel = frame.onlostpointercapture = () => {
     pan = null
   }
-  frame.onwheel = event => {
-    event.preventDefault()
-    const box = frame.getBoundingClientRect()
-    zoom(
-      event.deltaY < 0 ? 1.12 : 1 / 1.12,
-      event.clientX - box.left,
-      event.clientY - box.top
-    )
-  }
-  view.fit()
   return {
     view,
     nodes: points,
     highlight,
-    resize: () => transform(),
+    resize: view.render,
     reveal(uid: string) {
       if (points.has(uid)) view.fit()
     },

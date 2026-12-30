@@ -1,6 +1,7 @@
 import MindMap from '../../simple-mind-map/index.js'
 import { flowchart } from './flowchart.ts'
 import { graph } from './graph.ts'
+import { observeCanvas } from './viewport.ts'
 import { arrangeForest } from './forest.ts'
 import { readView, configureView, memberHeading } from './view.ts'
 import {
@@ -205,6 +206,7 @@ let saving = false,
   studyReveal = 0,
   studySnapshot = null,
   studyTarget = ''
+const viewport = observeCanvas($('canvas'), () => engine)
 function dirty() {
   return saved !== doc
 }
@@ -555,7 +557,7 @@ function refresh() {
     focus = null
     returns = []
   }
-  draw()
+  draw(viewport.manualView())
   showInfo()
   renderRecall()
   remember()
@@ -709,6 +711,7 @@ function draw(previous = null) {
     const hint = el('span')
     hint.id = 'graphHint'
     $('legend').append(hint)
+    viewport.restore(previous)
     paint()
     return
   }
@@ -727,6 +730,7 @@ function draw(previous = null) {
         $('scale').textContent = Math.round(s * 100) + '%'
       }
     })
+    viewport.restore(previous)
     paint()
     return
   }
@@ -776,6 +780,7 @@ function draw(previous = null) {
   engine = new MindMap({
     el: $('canvas'),
     data: project(doc, focus, collapsed),
+    initRootNodePosition: previous?.rootPosition ?? null,
     layout,
     themeConfig: cfg,
     readonly: true,
@@ -793,8 +798,7 @@ function draw(previous = null) {
     arrangeForest(engine.renderer.getAllRenderRoot(), engine.opt.openPerformance)
     if (first) {
       first = false
-      if (previous) engine.view.setTransformData(previous)
-      else engine.view.fit()
+      viewport.restore(previous)
     }
     paint()
   })
@@ -865,7 +869,7 @@ function snapshot() {
     focus,
     selected,
     collapsed: new Set(collapsed),
-    view: engine.view.getTransformData()
+    view: viewport.snapshot()
   }
 }
 function pick(id, open = false, keepChanges = false) {
@@ -950,7 +954,7 @@ $('level').onchange = e => {
 }
 on('minus', () => engine.view.narrow())
 on('plus', () => engine.view.enlarge())
-on('fit', () => engine.view.fit())
+on('fit', viewport.fit)
 on('undo', () => step(-1))
 on('redo', () => step(1))
 on('sidebar', () => {
@@ -1009,12 +1013,6 @@ $('recallCsv').onchange = safe(e => {
 })
 on('diff-ref-compare', () => compareDiffRef())
 on('diff-ref-preset', () => selectDiffPreset())
-new ResizeObserver(() => {
-  if (engine) {
-    engine.resize()
-    engine.view.fit()
-  }
-}).observe($('canvas'))
 function hits() {
   if (studyActive) {
     $('hits').hidden = true

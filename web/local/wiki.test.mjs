@@ -198,6 +198,27 @@ test('indices omit YAML, HTML comments, nested quotes, indented and fenced code'
   ])
 })
 
+test('index keeps raw Markdown headings while the reader still renders inline markup', t => {
+  const { write, call } = fixture(t)
+  const heading = '**入口** · `api` 与 [文档](./guide.md)'
+  write(ref.path, [
+    '# 目录',
+    '## ' + heading + ' ##',
+    '正文 **强调** 和 `code`',
+    '',
+    '下一节',
+    '------'
+  ].join('\r\n'))
+  assert.deepEqual(
+    call('index').chapters.map(row => [row.heading, row.line]),
+    [['目录', 1], [heading, 2], ['下一节', 5]]
+  )
+  const { html, line } = call('read', { ...ref, heading })
+  assert.equal(line, 2)
+  assert.match(html, /<strong>强调<\/strong> 和 <code>code<\/code>/)
+  assert.doesNotMatch(html, /下一节/)
+})
+
 test('same filename in two domains, section boundary, Chinese spaces and encoded URI', t => {
   const { source, write, call } = fixture(t)
   const other = '乙/记录.md'

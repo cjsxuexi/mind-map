@@ -58,6 +58,41 @@ test('layout keeps independent components and isolated nodes visible without cha
   assert.equal(JSON.stringify([doc, edges]), before)
 })
 
+test('saved coordinates bypass the solver for all displayed UIDs, including zeroes', () => {
+  const { nodes } = topology(indexMap(doc), edges)
+  const saved = [...nodes.keys()].map((uid, i) => ({ uid, x: i * 10, y: -i }))
+  const input = structuredClone(saved)
+  layout(nodes, 1040, 560, saved)
+  layout(nodes, 660, 1040, saved)
+  assert.deepEqual(saved, input)
+  for (const { uid, x, y } of saved) {
+    const point = nodes.get(uid)
+    assert.deepEqual([point.x, point.y], [x, y])
+    // The automatic layout writes its intermediate positions into left/top.
+    assert.deepEqual([point.left, point.top], [0, 0])
+  }
+})
+
+test('partial layouts keep automatic positions for missing or invalid UIDs', () => {
+  const fallback = topology(indexMap(doc), edges).nodes
+  const { nodes } = topology(indexMap(doc), edges)
+  layout(fallback, 1040, 560)
+  const saved = [
+    { uid: 'a', x: 1, y: 2 },
+    { uid: 'a', x: 3, y: 4 },
+    { uid: 'a', x: NaN, y: 2 },
+    { uid: 'b', x: 0, y: Infinity },
+    { uid: 'c', x: '12', y: 0 },
+    null,
+    ...['root', 'g', 'h', 'old', 'gone'].map(uid => ({ uid, x: 1, y: 2 }))
+  ]
+  layout(nodes, 1040, 560, saved)
+  for (const [uid, point] of nodes) {
+    const auto = fallback.get(uid)
+    assert.deepEqual([point.x, point.y], uid === 'a' ? [3, 4] : [auto.x, auto.y])
+  }
+})
+
 test('resolve one view from content, without relying on the filename or map ID', () => {
   const copy = structuredClone(doc)
   copy.root.data.mmMeta = { edges, groups: 2 }

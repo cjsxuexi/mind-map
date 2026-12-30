@@ -31,6 +31,11 @@ export interface Point {
   top: number
   r: number
 }
+export interface GraphPosition {
+  uid: string
+  x: number
+  y: number
+}
 export interface Link {
   a: Point
   b: Point
@@ -214,8 +219,30 @@ function place(list: Point[], x: number, y: number, w: number, h: number) {
   }
 }
 
-// Pack disconnected networks without inventing an edge to the root.
 export function layout(
+  nodes: ReadonlyMap<string, Point>,
+  width: number,
+  height: number,
+  positions: readonly GraphPosition[] = []
+) {
+  // Count only visible points. Compiled layouts can also contain groups,
+  // duplicate entries and stale IDs that must not mask a missing position.
+  const saved = new Map<Point, GraphPosition>()
+  for (const position of positions) {
+    if (typeof position?.uid !== 'string') continue
+    const point = nodes.get(position.uid)
+    if (point && Number.isFinite(position.x) && Number.isFinite(position.y))
+      saved.set(point, position)
+  }
+  if (saved.size < nodes.size) autoLayout(nodes, width, height)
+  for (const [point, position] of saved) {
+    point.x = position.x
+    point.y = position.y
+  }
+}
+
+// Pack disconnected networks without inventing an edge to the root.
+function autoLayout(
   nodes: ReadonlyMap<string, Point>,
   width: number,
   height: number

@@ -5,6 +5,9 @@ export type Heading = { heading: string; line: number; level: number }
 // Block tokens keep headings inside fenced code, indented code, blockquotes and
 // HTML comments out of the index. The front matter is metadata, not a chapter.
 const parser = new MarkdownIt({ html: true })
+// The block pass already provides raw heading text, nesting and source lines.
+// Leave inline formatting to the separate reader when a section is opened.
+parser.core.ruler.enableOnly(['normalize', 'block'])
 
 export function headings(text: string): Heading[] {
   const lines = text.split('\n')

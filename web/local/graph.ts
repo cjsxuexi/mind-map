@@ -1,6 +1,6 @@
 import { label } from './model.mjs'
 import { topology, layout } from './layout.ts'
-import type { Edge, Link, NodeIndex, Point } from './layout.ts'
+import type { Edge, GraphPosition, Link, NodeIndex, Point } from './layout.ts'
 import { svg } from './svg.ts'
 import { svgView } from './viewport.ts'
 import { edgeLabel, placeLabels, overlaps } from './edge-labels.ts'
@@ -19,11 +19,7 @@ interface GraphOptions {
   positionsChanged?: (positions: GraphPosition[]) => void
 }
 
-export interface GraphPosition {
-  uid: string
-  x: number
-  y: number
-}
+export type { GraphPosition } from './layout.ts'
 
 interface Dot {
   p: Point
@@ -96,21 +92,35 @@ function names(nodes: Dot[], links: Link[], w: number, h: number) {
       let cost = i * 0.2
       if (x - rx < 4 || y - ry < 4 || x + rx > w - 4 || y + ry > h - 4)
         cost += 500
+      // Penalties only increase. Keep the earlier candidate on ties.
+      if (cost >= best.cost) return
+      const box = { x, y, rx, ry }
       for (const b of boxes) {
-        if (overlaps({ x, y, rx, ry }, b)) cost += 100
+        if (!overlaps(box, b)) continue
+        cost += 100
+        if (cost >= best.cost) return
       }
       for (const { a, b } of links) {
+        // All 19 samples lie between the endpoints on each axis.
+        if (
+          Math.max(a.x, b.x) < x - rx ||
+          Math.min(a.x, b.x) > x + rx ||
+          Math.max(a.y, b.y) < y - ry ||
+          Math.min(a.y, b.y) > y + ry
+        )
+          continue
         for (let j = 1; j < 20; j++) {
           if (
             Math.abs(a.x + ((b.x - a.x) * j) / 20 - x) < rx &&
             Math.abs(a.y + ((b.y - a.y) * j) / 20 - y) < ry
           ) {
             cost += 3
+            if (cost >= best.cost) return
             break
           }
         }
       }
-      if (cost < best.cost) best = { x, y, rx, ry, cost }
+      best = { x, y, rx, ry, cost }
     })
     boxes.push(best)
     text.setAttribute('x', String(best.x - n.x))
@@ -132,16 +142,6 @@ export function graph({
   positionsChanged
 }: GraphOptions) {
   const { nodes, groups, links } = topology(idx, edges)
-  const storedPositions = new Map(
-    positions
-      .filter(
-        position =>
-          typeof position?.uid === 'string' &&
-          Number.isFinite(position.x) &&
-          Number.isFinite(position.y)
-      )
-      .map(position => [position.uid, position])
-  )
   const color = (id?: string) =>
     colors[(groups.get(id ?? '') ?? -1) % colors.length] || '#59748e'
   const frame = svg(canvas, 'svg', {
@@ -247,24 +247,34 @@ export function graph({
       }
     }
     g.ondblclick = () => edit(p.uid)
-    return { p, g, text, width: text.getComputedTextLength() }
+    return { p, g, text, width: 0 }
   })
+  // Finish SVG writes before measuring text to avoid a layout per node.
+  for (const point of points) point.width = point.text.getComputedTextLength()
   let width = 0,
     height = 0
   function move(moved?: Point) {
     for (const { p, g } of points)
       if (!moved || p === moved)
         g.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')')
-    for (const { link, path, hit, caption } of paths) {
-      if (moved && link.a !== moved && link.b !== moved) continue
+    const affected = moved
+      ? paths.filter(({ link }) => link.a === moved || link.b === moved)
+      : paths
+    for (const { link, path, hit } of affected) {
       const d = line(link)
       path.setAttribute('d', d)
       hit.setAttribute('d', d)
-      if (moved && caption) {
-        const center = path.getPointAtLength(path.getTotalLength() / 2)
-        caption.move(center.x, center.y)
-      }
     }
+    if (!moved) return
+    // Read every midpoint before moving any caption. A write between path
+    // measurements would force a fresh layout for each edge on every drag.
+    const centers = []
+    for (const { path, caption } of affected) {
+      if (!caption) continue
+      const center = path.getPointAtLength(path.getTotalLength() / 2)
+      centers.push({ caption, center })
+    }
+    for (const { caption, center } of centers) caption.move(center.x, center.y)
   }
   function annotate() {
     const boxes = names(points, links, width, height)
@@ -281,13 +291,7 @@ export function graph({
   }
   function arrange() {
     repositioned = false
-    layout(nodes, width, height)
-    for (const point of nodes.values()) {
-      const saved = storedPositions.get(point.uid)
-      if (!saved) continue
-      point.x = saved.x
-      point.y = saved.y
-    }
+    layout(nodes, width, height, positions)
     move()
     annotate()
   }
@@ -390,14 +394,15 @@ export function graph({
     drag = null
     if (!moved) choose(p?.uid || root)
     else if (p) {
-      annotate()
       const next = [...nodes.values()].map(point => ({
         uid: point.uid,
         x: point.x,
         y: point.y
       }))
-      next.forEach(position => storedPositions.set(position.uid, position))
+      positions = next
       positionsChanged?.(next)
+      // A synchronous edit can replace the whole frame with a freshly labelled one.
+      if (frame.parentNode === canvas) annotate()
     }
   }
   frame.onpointercancel = frame.onlostpointercapture = e => {

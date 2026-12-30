@@ -32,22 +32,33 @@ export function edgeLabel(
     'text-anchor': 'middle',
     'dominant-baseline': 'central'
   })
-  let width = 0
-  for (const [i, line] of lines.entries()) {
-    const span = svg(
+  const spans = lines.map((line, i) =>
+    svg(
       text,
       'tspan',
       { x: 0, y: (i - (lines.length - 1) / 2) * 14 },
       line
     )
-    width = Math.max(width, span.getComputedTextLength())
-  }
-  const rx = width / 2 + 5,
-    ry = lines.length * 7 + 2
+  )
+  let rx: number | undefined
   function move(x: number, y: number) {
     group.setAttribute('transform', `translate(${x} ${y})`)
   }
-  return { group, rx, ry, move }
+  return {
+    group,
+    // placeLabels reads these after all captions and nodes are in the SVG.
+    get rx() {
+      if (rx === undefined) {
+        let width = 0
+        for (const span of spans)
+          width = Math.max(width, span.getComputedTextLength())
+        rx = width / 2 + 5
+      }
+      return rx
+    },
+    ry: lines.length * 7 + 2,
+    move
+  }
 }
 
 type Wire = { path: SVGPathElement; caption?: ReturnType<typeof edgeLabel> }

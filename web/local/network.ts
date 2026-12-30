@@ -15,15 +15,18 @@ export function drawNetwork({
 }) {
   const modal = document.querySelector<HTMLDialogElement>('#graph')!
   const stack: string[] = []
-  const adjacent = (id: string) =>
-    edges.filter(e => e.to === id || e.from === id)
+  const counts = new Map<string, number>()
+  const count = (id: string) => counts.get(id) ?? 0
+  for (const { from, to } of edges) {
+    counts.set(from, count(from) + 1)
+    if (to !== from) counts.set(to, count(to) + 1)
+  }
+  // Preserve the first candidate on ties and ignore disconnected children.
   const hub = (ids: string[]) =>
-    ids.slice().sort((a, b) => adjacent(b).length - adjacent(a).length)[0]
-  if (!adjacent(uid).length) {
+    ids.reduce((best, id) => (count(id) > count(best) ? id : best), '')
+  if (!count(uid)) {
     const children = (idx.get(uid)?.node.children || []).map(n => n.data.uid)
-    uid =
-      hub(children.filter(id => adjacent(id).length)) ||
-      hub([...new Set(edges.map(e => e.from))])
+    uid = hub(children) || hub(edges.map(e => e.from))
   }
   const show = (id: string) => {
     const row = idx.get(id)
@@ -32,7 +35,7 @@ export function drawNetwork({
     const title = document.createElement('div')
     title.className = 'dialog-head'
     const info = document.createElement('strong')
-    info.textContent = name + '  ·  ' + adjacent(id).length + ' 条关系'
+    info.textContent = name + '  ·  ' + count(id) + ' 条关系'
     const control = (text: string, fn: () => void) => {
       const b = document.createElement('button')
       b.textContent = text
@@ -90,6 +93,7 @@ export function drawNetwork({
         },
         value
       )
+    const limits: [SVGTextElement, number][] = []
     const card = (x: number, y: number, target: string, center = false) => {
       const n = idx.get(target)?.node
       const g = tag(svg, 'g', center ? {} : { role: 'button', tabindex: 0 })
@@ -113,10 +117,7 @@ export function drawNetwork({
         title.length > 22 ? 13 : 15,
         center ? '#fff' : '#133b4f'
       )
-      if (t.getComputedTextLength() > 194) {
-        t.setAttribute('textLength', '194')
-        t.setAttribute('lengthAdjust', 'spacingAndGlyphs')
-      }
+      limits.push([t, 194])
       if (!center && n) {
         const follow = () => {
           stack.push(id)
@@ -188,10 +189,7 @@ export function drawNetwork({
           t.setAttribute('paint-order', 'stroke')
           t.setAttribute('stroke', '#f6fafc')
           t.setAttribute('stroke-width', '6')
-          if (t.getComputedTextLength() > 174) {
-            t.setAttribute('textLength', '174')
-            t.setAttribute('lengthAdjust', 'spacingAndGlyphs')
-          }
+          limits.push([t, 174])
         }
       })
     }
@@ -204,6 +202,12 @@ export function drawNetwork({
       13,
       '#536d81'
     )
+    // Read all widths before applying any compression.
+    const overflow = limits.filter(([t, max]) => t.getComputedTextLength() > max)
+    for (const [t, max] of overflow) {
+      t.setAttribute('textLength', String(max))
+      t.setAttribute('lengthAdjust', 'spacingAndGlyphs')
+    }
   }
   modal.showModal()
   show(uid)

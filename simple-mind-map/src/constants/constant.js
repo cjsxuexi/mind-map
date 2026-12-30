@@ -212,6 +212,12 @@ export const nodeDataNoStylePropList = [
   'dir',
   'needUpdate', // 重新创建节点内容
   'imgMap',
+  'mmMeta',
+  'freeNodeTrees',
+  'xmindId',
+  'xmindHref',
+  'xmindMarkers',
+  'xmindOriginalText',
   'nodeLink'
 ]
 

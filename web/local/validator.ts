@@ -1,4 +1,5 @@
 import { readRef } from './wiki-ref.ts'
+import { nodeTitle } from './node-title.ts'
 
 export type Severity = 'error' | 'warning' | 'info'
 export type ValidationStatus =
@@ -61,11 +62,6 @@ const isRecord = (value: unknown): value is RecordValue =>
 
 const childPath = (path: string, key: string, index?: number) =>
   path + '.' + key + (index === undefined ? '' : '[' + index + ']')
-
-const textOf = (value: unknown) =>
-  typeof value === 'string'
-    ? value.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
-    : ''
 
 const imageData = (value: unknown) =>
   typeof value === 'string' &&
@@ -245,7 +241,7 @@ export function validateMap(input: unknown, options: Options = {}): ValidationRe
       return
     }
     const uid = addIdentity(data, childPath(nodePath, 'data'), 'node')
-    const title = textOf(data.text)
+    const title = typeof data.text === 'string' ? nodeTitle(data).replace(/\s+/g, ' ') : ''
     if (data.text === undefined || data.text === null) {
       add('NODE002', 'error', '节点缺少标题 text', childPath(nodePath, 'data.text'), '为节点提供非空标题', uid)
     } else if (typeof data.text !== 'string') {

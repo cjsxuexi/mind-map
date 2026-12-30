@@ -12,6 +12,10 @@ module.exports = {
   filenameHashing: false,
   transpileDependencies: ['yjs', 'lib0', 'quill'],
   chainWebpack: config => {
+    config.module.rule('engine-ts')
+      .test(/\.ts$/)
+      .include.add(path.resolve(__dirname, '../simple-mind-map/src')).end()
+      .use('esbuild').loader(path.resolve(__dirname, 'scripts/obsidian-transform.js'))
     // 移除 preload 插件
     config.plugins.delete('preload')
     // 移除 prefetch 插件

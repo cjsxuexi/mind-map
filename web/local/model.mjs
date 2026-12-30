@@ -1,13 +1,11 @@
 import { projectTree } from './projection.ts'
+import { nodeTitle } from './node-title.ts'
 
 // The full SMM is authoritative. Render a safe, disposable copy, never a subtree as a file.
 export const fresh = () => crypto.randomUUID()
 export const roots = doc => [doc.root, ...(doc.root.data.freeNodeTrees || [])]
 export const meta = doc => doc.root.data.mmMeta
-export const label = node =>
-  String(node.data.text ?? '')
-    .replace(/<[^>]*>/g, '')
-    .trim() || '未命名'
+export const label = node => nodeTitle(node.data) || '未命名'
 export const clone = val => structuredClone(val)
 const list = x => (Array.isArray(x) ? x : x ? [x] : [])
 export function rows(doc) {

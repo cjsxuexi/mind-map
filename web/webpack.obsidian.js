@@ -27,7 +27,7 @@ module.exports = {
   resolveLoader: { modules: [path.join(__dirname, 'node_modules')] },
   module: { rules: [
     { test: /\.vue$/, loader: 'vue-loader' },
-    { test: /\.m?js$/, type: 'javascript/auto', use: path.join(__dirname, 'scripts/obsidian-transform.js') },
+    { test: /\.(m?js|ts)$/, type: 'javascript/auto', use: path.join(__dirname, 'scripts/obsidian-transform.js') },
     { test: /\.css$/, use: cssLoaders },
     { test: /\.less$/, use: [...cssLoaders, 'less-loader'] },
     { test: /\.scss$/, use: [...cssLoaders, { loader: 'sass-loader', options: { sassOptions: { quietDeps: true, silenceDeprecations: ['legacy-js-api', 'import', 'color-functions', 'global-builtin', 'slash-div'] } } }] },

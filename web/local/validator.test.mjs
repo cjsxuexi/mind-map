@@ -6,6 +6,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { validateMap } from './validator.ts'
+import { label } from './model.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -61,6 +62,24 @@ test('validates a complete forest with a legal back edge and an indexed Wiki cha
   assert.deepEqual(report.errors, [])
   assert.deepEqual(report.warnings, [])
   assert.equal(JSON.stringify(sample()), before)
+})
+
+test('keeps literal XML titles while rejecting empty rich text and whitespace', () => {
+  const doc = sample()
+  const { root } = doc
+  root.data.text = '<bean lazy-init="true">'
+  root.data.richText = false
+  assert.equal(label(root), root.data.text)
+  assert.equal(validateMap(doc).ok, true)
+  root.data.text = '  '
+  assert.ok(validateMap(doc).errors.some(error => error.rule === 'NODE002'))
+  root.data.richText = true
+  root.data.text = '<p><br></p>'
+  assert.ok(validateMap(doc).errors.some(error => error.rule === 'NODE002'))
+  root.data.text = '<p>标题</p>'
+  assert.equal(label(root), '标题')
+  delete root.data.richText
+  assert.equal(label(root), '标题')
 })
 
 test('locates the required structural and reference failures', () => {

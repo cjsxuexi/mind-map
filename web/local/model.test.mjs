@@ -101,12 +101,15 @@ test('conflict and permission failure cannot report success or overwrite a chang
     getFile: async () => new File([str], 'a.smm'),
     createWritable: async () => {
       if (fail) throw Error('拒绝')
+      let staged
       return {
         write: async s => {
-          str = s
+          staged = s
           count++
         },
-        close: async () => {}
+        close: async () => {
+          str = staged
+        }
       }
     }
   }

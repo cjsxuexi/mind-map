@@ -5,7 +5,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node build.cjs",
-    "test": "node --test model.test.mjs forest.test.mjs flow.test.mjs plugin.test.mjs layout.test.mjs wiki.test.mjs validator.test.mjs graph-compiler.test.mjs graph-adapter.test.mjs reader.test.mjs share.test.mjs wiki-impact.test.mjs diff.test.mjs diff-cli.test.mjs git-source.test.mjs diff-view.test.mjs ui.test.mjs lsp.test.mjs recall.test.mjs mcp.test.mjs",
+    "test": "node --test model.test.mjs file-session.test.mts serve-file.test.mjs forest.test.mjs flow.test.mjs plugin.test.mjs layout.test.mjs wiki.test.mjs validator.test.mjs graph-compiler.test.mjs graph-adapter.test.mjs reader.test.mjs share.test.mjs wiki-impact.test.mjs diff.test.mjs diff-cli.test.mjs git-source.test.mjs diff-view.test.mjs ui.test.mjs lsp.test.mjs recall.test.mjs mcp.test.mjs",
+    "verify:save": "node save.verify.mts",
     "verify:mcp": "node --test mcp.test.mjs",
     "verify:flow": "node flow.verify.mts",
     "verify:graph": "node graph.verify.mts",

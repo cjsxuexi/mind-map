@@ -30,6 +30,7 @@ import {
   severityName
 } from './validator.ts'
 import { compileGraph } from './graph-compiler.ts'
+import { download, saveMap, suggestName } from './save-map.ts'
 import {
   initialMap,
   mapLinkDialog,
@@ -62,7 +63,6 @@ import {
   clone,
   fresh,
   label,
-  pack,
   FileSession
 } from './model.mjs'
 import {
@@ -222,9 +222,10 @@ function status() {
   $('undo').disabled = position <= 0
   $('redo').disabled = position >= history.length - 1
   $('save').disabled = saving
+  $('compile').textContent = session ? '编译并覆盖原图' : '编译并保存副本'
   $('state').classList.toggle('dirty', dirty())
   const state = saving
-    ? '写入中'
+    ? '保存中'
     : dirty()
     ? '未保存' + (cacheError ? ' · 草稿缓存失败' : '')
     : session
@@ -451,6 +452,8 @@ function openDoc(
   edited = false,
   link = null
 ) {
+  // A picker or a sample request can finish after a save has started.
+  if (saving) return toast('正在保存，请稍后重新打开')
   studyActive = false
   studyReveal = 0
   studySnapshot = null
@@ -965,21 +968,7 @@ on('validate', async () => {
   if (!doc) return toast('请先打开一份导图')
   showValidation(await inspectMap(doc), true)
 })
-on('compile', async () => {
-  if (!doc) return
-  const result = compileGraph(doc, { wikiIndex: await wikiIndex() })
-  if (!result.ok) {
-    showValidation(result.report, true)
-    toast('编译失败，未写入文件')
-    return
-  }
-  doc = result.doc
-  edges = connections(doc)
-  saved = null
-  draw()
-  showInfo()
-  await save()
-})
+on('compile', () => save('compile'))
 on('overviewTab', () => {
   if (studyActive) return stopStudy()
   diffHighlight = null
@@ -1696,82 +1685,64 @@ $('file').onchange = safe(e => {
   e.target.value = ''
   return f && loadFile(f)
 })
-function suggest(suffix = '') {
-  return (
-    (filename || label(doc.root))
-      .replace(/\.(smm|json)$/i, '')
-      .replace(/[\\/:*?"<>|]/g, '-') +
-    suffix +
-    '.smm'
-  )
-}
-function download(value, name) {
-  const a = el('a')
-  a.href = URL.createObjectURL(
-    new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' })
-  )
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-  toast('已请求下载，请确认文件。当前图未写回。')
-}
-async function save(as = false, copy = false, legacy = false) {
-  if (saving) return
+async function save(kind = 'save') {
+  if (saving || !doc) return
   const snapshot = doc
-  const source = copy ? prepare(doc, true).doc : doc
-  const compiled = compileGraph(source)
-  if (!compiled.ok) {
-    showValidation(compiled.report, true)
-    toast('编译失败，未写入文件')
-    return
-  }
-  const output = compiled.doc
-  let target = as ? null : session
-  const content = pack(output, legacy)
-  const name = suggest(copy ? '-新图' : as || example ? '-副本' : '')
   saving = true
   status()
   try {
-    if (!target) {
-      if (!window.showSaveFilePicker) return download(content, name)
-      const dest = await showSaveFilePicker({
-        ...fileOptions,
-        suggestedName: name
-      })
-      if (session && (await dest.isSameEntry(session.handle)))
-        throw Error('另存请使用不同的文件名')
-      const old = await dest.getFile()
-      if (old.size) throw Error('另存只写新文件，请换一个未用过的名称')
-      target = new FileSession(dest, '')
+    const result = await saveMap(
+      snapshot, kind, session, filename,
+      kind === 'compile' ? await wikiIndex() : undefined
+    )
+    if (result.status === 'cancelled') return
+    if (result.status === 'invalid') {
+      showValidation(result.report, true)
+      return toast('编译失败，未写入文件')
     }
-    await target.save(JSON.stringify(content, null, 2) + '\n')
-    if (!copy && !legacy) {
-      session = target
+    if (result.status === 'download') return toast('已请求下载，请确认文件。当前图未写回。')
+    if (result.switchFile) {
+      session = result.target
       saved = snapshot
-      filename = target.handle.name
+      if (kind === 'compile' && doc === snapshot) {
+        doc = result.compiled
+        saved = doc
+        history[position] = doc
+        idx = indexMap(doc)
+        edges = connections(doc)
+        draw()
+        showInfo()
+      }
+      filename = session.handle.name
       example = ''
-      $('mapLink').disabled = legacy
+      $('mapLink').disabled = false
       $('mapLink').title = '为 ' + filename + ' 生成整图或节点链接'
       if (targets.size) exitTargets()
       else clearLink()
       bare = false
       remember()
     }
-    toast(
-      '已写入 ' + target.handle.name + (copy || legacy ? '，当前图未切换' : '')
-    )
+    toast('已写入 ' + result.target.handle.name + (result.switchFile ? '' : '，当前图未切换'))
   } catch (e) {
-    if (e.name !== 'AbortError') toast('保存失败 · ' + e.message)
+    if (session && (kind === 'save' || kind === 'compile')) {
+      // A conflict or failed readback invalidates even a previously clean snapshot.
+      saved = null
+      remember()
+    }
+    toast('保存失败 · ' + e.message)
   } finally {
     saving = false
     status()
   }
 }
 on('save', () => save())
-on('saveAs', () => save(true))
-on('fork', () => save(true, true))
-on('export', () => download(doc, suggest()))
-on('legacy', () => save(true, false, true))
+on('saveAs', () => save('as'))
+on('fork', () => save('copy'))
+on('export', () => {
+  download(JSON.stringify(doc, null, 2), suggestName(filename || label(doc.root)))
+  toast('已请求下载，请确认文件。当前图未写回。')
+})
+on('legacy', () => save('legacy'))
 function wikiBindings() {
   const mapId = meta(doc)?.mapId
   if (typeof mapId !== 'string' || !mapId) throw Error('当前导图缺少稳定 mapId')
@@ -1858,7 +1829,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey) {
     if (['s', 'z', 'y'].includes(key)) {
       e.preventDefault()
-      if (key === 's') save(e.shiftKey)
+      if (key === 's') save(e.shiftKey ? 'as' : 'save')
       else step(key === 'z' && !e.shiftKey ? -1 : 1)
     }
   } else if (key === '/') {

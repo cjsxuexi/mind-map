@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
+const { serveFile } = require('./serve-file.ts')
 const { mapFiles } = require('./local-files.ts')
 const { serveWiki } = require('./wiki-server.ts')
 const { readGitMap, gitRefs } = require('./git-source.ts')
@@ -108,9 +109,7 @@ const server = http.createServer((req, res) => {
       'Content-Type',
       (types[path.extname(file)] || 'text/plain') + '; charset=utf-8'
     )
-    const stream = fs.createReadStream(file)
-    stream.on('error', () => res.destroy())
-    stream.pipe(res)
+    serveFile(file, res)
   } catch {
     end(400)
   }

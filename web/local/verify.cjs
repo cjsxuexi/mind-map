@@ -58,6 +58,23 @@ const thousand = () => {
       })
       await wait()
     }
+    const saveCopy = async name => {
+      await page.evaluate(() => {
+        window.showDirectoryPicker = () => navigator.storage.getDirectory()
+      })
+      await click('#save')
+      await page.fill('#saveDialog #saveName', name)
+      await click('#saveCreate')
+      await page.locator('#state').filter({ hasText: '已保存' }).waitFor()
+      return page.evaluateHandle(async name => {
+        const dir = await navigator.storage.getDirectory()
+        const handle = await dir.getFileHandle(name)
+        window.showOpenFilePicker = async () => [handle]
+        return handle
+      }, name)
+    }
+    const readCopy = handle =>
+      handle.evaluate(async file => JSON.parse(await (await file.getFile()).text()))
     await page.goto(base)
     await node('system-gw').waitFor()
     const system = read('01-system.smm')
@@ -348,19 +365,7 @@ const thousand = () => {
       await click('#move')
       await $('#target').selectOption('route-B')
       await click('#apply')
-      await page.evaluate(async () => {
-        const dir = await navigator.storage.getDirectory()
-        const handle = await dir.getFileHandle('wiki.smm', { create: true })
-        window.showSaveFilePicker = async () => handle
-        window.showOpenFilePicker = async () => [handle]
-        window.wikiDisk = async () =>
-          JSON.parse(await (await handle.getFile()).text())
-      })
-      await click('#save')
-      await page.waitForFunction(() =>
-        document.querySelector('#state').innerText.includes('已保存')
-      )
-      const disk = await page.evaluate(() => window.wikiDisk())
+      const disk = await readCopy(await saveCopy('wiki.smm'))
       const saved = indexMap(disk).get('route-H')
       assert.equal(saved.parent.data.uid, 'route-B')
       assert.deepEqual(saved.node.data.wikiRefs, [...data.wikiRefs, second])
@@ -474,28 +479,8 @@ const thousand = () => {
     await addImg(Buffer.from('bad data'))
     assert.match(await $('#toast').innerText(), /损坏/)
     await graphOnly()
-    await page.evaluate(() => {
-      let value = ''
-      const handle = {
-        name: 'copy.smm',
-        getFile: async () => new File([value], 'copy.smm'),
-        createWritable: async () => ({
-          write: async s => {
-            value = s
-          },
-          close: async () => {}
-        })
-      }
-      window.exported = () => JSON.parse(value)
-      window.showSaveFilePicker = async () => handle
-      window.showOpenFilePicker = async () => [handle]
-      window.change = () => {
-        value = 'conflict'
-      }
-    })
-    await click('#save')
-    await wait()
-    const doc = await page.evaluate(() => window.exported())
+    const savedFile = await saveCopy('copy.smm')
+    const doc = await readCopy(savedFile)
     assert.deepEqual(doc.root.children[0].children[0], A)
     const newB = doc.root.children[1].children[1].data
     assert.deepEqual(doc.root.data.mmMeta.edges, links)
@@ -515,7 +500,11 @@ const thousand = () => {
     await checkLabels('.edge-label', labels)
     assert.match(await $('#note').innerText(), /仅修改 B/)
     assert.equal(await $('#thumb').isVisible(), true)
-    await page.evaluate(() => window.change())
+    await savedFile.evaluate(async file => {
+      const writer = await file.createWritable()
+      await writer.write('conflict')
+      await writer.close()
+    })
     await click('#save')
     await page.waitForFunction(() => !document.querySelector('#save').disabled)
     assert.match(await $('#toast').innerText(), /外部/)
@@ -556,21 +545,8 @@ const thousand = () => {
       )
       assert.deepEqual(current.root, thousand().root)
     }
-    await page.evaluate(async () => {
-      const dir = await navigator.storage.getDirectory()
-      const h = await dir.getFileHandle('roundtrip.smm', { create: true })
-      window.showSaveFilePicker = async () => h
-      window.showOpenFilePicker = async () => [h]
-      window.readDisk = async () => JSON.parse(await (await h.getFile()).text())
-    })
-    await click('#save')
-    await page.waitForFunction(() =>
-      document.querySelector('#state').innerText.includes('已保存')
-    )
-    assert.deepEqual(
-      (await page.evaluate(() => window.readDisk())).root,
-      thousand().root
-    )
+    const roundtrip = await readCopy(await saveCopy('roundtrip.smm'))
+    assert.deepEqual(roundtrip.root, thousand().root)
     await click('#open')
     await wait()
     assert.equal(await count(), 10)

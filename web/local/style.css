@@ -1278,6 +1278,23 @@ dialog {
 dialog::backdrop {
   background: #122b4057;
 }
+#saveName {
+  margin-top: 6px;
+}
+#saveHint,
+#saveError {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#saveError {
+  color: #ac3939;
+}
+#saveDialog .end {
+  flex-wrap: wrap;
+}
 #validation {
   width: min(94vw, 760px);
   max-height: 86dvh;

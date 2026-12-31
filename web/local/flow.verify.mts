@@ -138,22 +138,29 @@ try {
   await page.click('#sidebar')
 
   // Use a private, temporary Chrome file for both writes and for reopening.
-  const file = await page.evaluateHandle(async () => {
+  const filename = 'flow-copy.smm'
+  const directory = await page.evaluateHandle(async name => {
     const dir = await navigator.storage.getDirectory()
-    const handle = await dir.getFileHandle('flow-copy.smm', { create: true })
     Object.assign(window, {
-      showSaveFilePicker: async () => handle,
-      showOpenFilePicker: async () => [handle]
+      showDirectoryPicker: async () => dir,
+      showOpenFilePicker: async () => [await dir.getFileHandle(name)]
     })
-    return handle
-  })
-  const save = async (): Promise<GraphEdge[]> => {
+    return dir
+  }, filename)
+  const save = async (create = false): Promise<GraphEdge[]> => {
     await page.click('#save')
+    if (create) {
+      await page.fill('#saveDialog #saveName', filename)
+      await page.click('#saveCreate')
+    }
     await page.locator('#state').filter({ hasText: '已保存' }).waitFor()
-    const content = await file.evaluate(async h => (await h.getFile()).text())
+    const content = await directory.evaluate(async (dir, name) => {
+      const file = await dir.getFileHandle(name)
+      return (await file.getFile()).text()
+    }, filename)
     return JSON.parse(content).root.data.mmMeta.edges
   }
-  const original = await save()
+  const original = await save(true)
   await page.click('#fit')
   const fitted = await viewport()
   const flowView = await adjustView()

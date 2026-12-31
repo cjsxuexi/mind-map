@@ -127,21 +127,26 @@ try {
   assert.equal(await page.innerText('#scale'), scale)
   assert.equal(await page.innerText('#uid'), 'target')
 
-  const file = await page.evaluateHandle(async () => {
+  const filename = 'copy.smm'
+  const directory = await page.evaluateHandle(async name => {
     const dir = await navigator.storage.getDirectory()
-    const handle = await dir.getFileHandle('copy.smm', { create: true })
     Object.assign(window, {
-      showSaveFilePicker: async () => handle,
-      showOpenFilePicker: async () => [handle]
+      showDirectoryPicker: async () => dir,
+      showOpenFilePicker: async () => [await dir.getFileHandle(name)]
     })
-    return handle
-  })
+    return dir
+  }, filename)
   await page.click('#save')
+  await page.fill('#saveDialog #saveName', filename)
+  await page.click('#saveCreate')
   await page
     .locator('#state')
     .filter({ hasText: '已保存' })
     .waitFor()
-  const saved = await file.evaluate(async h => (await h.getFile()).text())
+  const saved = await directory.evaluate(async (dir, name) => {
+    const file = await dir.getFileHandle(name)
+    return (await file.getFile()).text()
+  }, filename)
   assert.deepEqual(JSON.parse(saved), input.doc)
   await page.click('#open')
   await page.locator('#canvas [data-uid="target"]').waitFor({ state: 'detached' })

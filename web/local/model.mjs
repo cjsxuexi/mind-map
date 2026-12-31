@@ -175,29 +175,4 @@ export function project(doc, focus, collapsed) {
     data => imageUrl(doc, data)
   )
 }
-export class FileSession {
-  constructor(handle, base) {
-    this.handle = handle
-    this.base = base
-    this.queue = Promise.resolve()
-  }
-  save(text) {
-    const write = async () => {
-      if ((await (await this.handle.getFile()).text()) !== this.base)
-        throw Error('检测到外部修改，已停止写入。请另存副本。')
-      const w = await this.handle.createWritable()
-      try {
-        await w.write(text)
-        await w.close()
-      } catch (error) {
-        try {
-          await w.abort()
-        } catch {}
-        throw error
-      }
-      this.base = text
-    }
-    this.queue = this.queue.then(write, write)
-    return this.queue
-  }
-}
+export { FileSession } from './file-session.ts'

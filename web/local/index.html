@@ -40,7 +40,7 @@
         <button id="export">下载完整 .smm</button>
         <button id="restore">恢复本地草稿</button>
         <button id="validate">校验当前导图</button>
-        <button id="compile">编译并覆盖原图</button>
+        <button id="compile">编译并保存副本</button>
         <button id="snapshot">记录 Wiki 快照</button>
         <button id="impact">检查 Wiki 更新</button>
         <button id="candidate">打开候选文件</button>
@@ -189,6 +189,22 @@
     </form>
 </dialog
 >
+<dialog id="saveDialog" aria-labelledby="saveTitle">
+    <form id="saveForm">
+        <div class="dialog-head">
+            <strong id="saveTitle">保存新文件</strong>
+            <button id="saveCancel" type="button" data-icon="close" title="取消"></button>
+        </div>
+        <label for="saveName">文件名</label>
+        <input id="saveName" required autocomplete="off" aria-describedby="saveHint saveError"/>
+        <p id="saveHint">选择文件夹后只会新建文件，遇到同名文件会停止。也可以直接下载，无需授权文件夹。</p>
+        <p id="saveError" role="alert" hidden></p>
+        <div class="end">
+            <button id="saveDownload" type="button">下载副本</button>
+            <button class="primary" id="saveCreate">选择文件夹并保存</button>
+        </div>
+    </form>
+</dialog>
 <dialog id="graph"></dialog>
 <dialog id="validation">
     <div class="dialog-head">
